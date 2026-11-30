@@ -113,6 +113,39 @@ describe('transaction review', () => {
     expect(detail(sponsorDoesNotPay, 'Fee')).toBe('0.000015 XRP');
     expect(detail(sponsorFlagOmitted, 'Fee')).toBe('0.000015 XRP');
   });
+
+  it('formats the amounts of Batch inner transactions as the outer ones', () => {
+    const inner = {
+      TransactionType: 'Payment',
+      Account: account,
+      Destination: issuer,
+      Amount: '25000000',
+      SendMax: { currency: 'USD', issuer, value: '3' },
+      Fee: '0',
+      Sequence: 2,
+    };
+    const transaction = {
+      TransactionType: 'Batch',
+      Account: account,
+      Fee: '40',
+      Sequence: 1,
+      RawTransactions: [{ RawTransaction: inner }],
+    } as unknown as Transaction;
+    const review = createTransactionReview(transaction, STANDARD_NETWORKS.testnet, 'sign');
+
+    expect(JSON.parse(detail(review, 'RawTransactions')!)).toEqual([
+      {
+        RawTransaction: {
+          ...inner,
+          Amount: '25 XRP',
+          SendMax: `3 USD (issuer ${issuer})`,
+          Fee: '0 XRP',
+        },
+      },
+    ]);
+    // The signed transaction itself keeps its raw values.
+    expect(review.transaction).toEqual(transaction);
+  });
 });
 
 describe('fee limit', () => {

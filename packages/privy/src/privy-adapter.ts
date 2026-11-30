@@ -176,6 +176,15 @@ export class PrivyWalletAdapter implements WalletAdapter {
   getMissingConfiguration(): readonly string[] {
     const missing: string[] = [];
     if (!this.options.appId?.trim()) missing.push('appId');
+    // Optional, but a value that is not an absolute URL would silently drop OAuth callbacks.
+    const redirectUri = this.options.redirectUri?.trim();
+    if (redirectUri) {
+      try {
+        new URL(redirectUri);
+      } catch {
+        missing.push('redirectUri');
+      }
+    }
     return missing;
   }
 

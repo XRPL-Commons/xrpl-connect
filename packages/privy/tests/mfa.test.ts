@@ -226,8 +226,86 @@ describe('Privy transaction MFA', () => {
       )
     );
     expect(prompts.filter((value) => value !== null)).toHaveLength(1);
-    controller.finishInvocation(invocation);
+    expect(controller.finishInvocation(invocation)).toBe('mfa_required');
     vi.unstubAllGlobals();
+  });
+
+  it('reports no MFA reason once the user completed the challenge', async () => {
+    const fixture = clientFixture();
+    const prompts: Array<Record<string, unknown> | null> = [];
+    const controller = new PrivyMfaController(
+      'prompt',
+      (prompt) => {
+        prompts.push(prompt as Record<string, unknown> | null);
+        return true;
+      },
+      () => 'https://wallet.example',
+      1_000
+    );
+    controller.attach(fixture.client);
+    const invocation = controller.beginInvocation();
+    const challenge = deferred();
+    fixture.emitMfaRequired();
+    fixture.rootPromise.current = challenge;
+    await vi.waitFor(() => expect(prompts.some((prompt) => prompt !== null)).toBe(true));
+
+    vi.stubGlobal('navigator', { credentials: { get: vi.fn().mockResolvedValue(credential()) } });
+    await (prompts.find((value) => value !== null)?.submit as () => Promise<void>)();
+    await vi.waitFor(() => expect(challenge.resolve).toHaveBeenCalledOnce());
+
+    // A later wallet API failure is not an MFA failure.
+    expect(controller.finishInvocation(invocation)).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it('pauses only the operation that owns the passkey interaction', async () => {
+    const fixture = clientFixture();
+    const prompts: Array<Record<string, unknown> | null> = [];
+    const controller = new PrivyMfaController(
+      'prompt',
+      (prompt) => {
+        prompts.push(prompt as Record<string, unknown> | null);
+        return true;
+      },
+      () => 'https://wallet.example',
+      1_000
+    );
+    controller.attach(fixture.client);
+    const signing = {};
+    const unrelated = {};
+    const signingPauses: boolean[] = [];
+    const unrelatedPauses: boolean[] = [];
+    controller.onUserAction(signing, (active) => signingPauses.push(active));
+    controller.onUserAction(unrelated, (active) => unrelatedPauses.push(active));
+
+    const invocation = controller.beginInvocation(signing);
+    const challenge = deferred();
+    fixture.emitMfaRequired();
+    fixture.rootPromise.current = challenge;
+    await vi.waitFor(() => expect(prompts.some((prompt) => prompt !== null)).toBe(true));
+    (prompts.find((value) => value !== null)?.cancel as () => void)();
+    await vi.waitFor(() => expect(challenge.reject).toHaveBeenCalled());
+
+    expect(signingPauses).toEqual([true, false]);
+    expect(unrelatedPauses).toEqual([]);
+    expect(controller.finishInvocation(invocation)).toBe('mfa_cancelled');
+  });
+
+  it('reports mfa_required when MFA is disabled for the signing invocation', async () => {
+    const fixture = clientFixture();
+    const controller = new PrivyMfaController(
+      'none',
+      () => false,
+      () => 'https://wallet.example',
+      1_000
+    );
+    controller.attach(fixture.client);
+    const invocation = controller.beginInvocation();
+    const challenge = deferred();
+    fixture.emitMfaRequired();
+    fixture.rootPromise.current = challenge;
+    await vi.waitFor(() => expect(challenge.reject).toHaveBeenCalled());
+    expect(controller.finishInvocation(invocation)).toBe('mfa_required');
   });
 
   it('rejects a deferred assigned after an active challenge is abandoned', async () => {

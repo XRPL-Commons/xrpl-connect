@@ -83,12 +83,35 @@ export function formatAmount(value: unknown): string | undefined {
   return undefined;
 }
 
+function formatAmountField(name: string, value: unknown): unknown {
+  return AMOUNT_FIELDS.has(name) ? (formatAmount(value) ?? value) : value;
+}
+
+/**
+ * Keep the Batch structure, which the review UI lists transaction by
+ * transaction, but format each inner amount as the outer ones are.
+ */
+function formatInnerTransactions(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value.map((entry: unknown) => {
+    const wrapper = entry as { RawTransaction?: unknown } | null;
+    const inner = wrapper?.RawTransaction;
+    if (typeof inner !== 'object' || inner === null || Array.isArray(inner)) return entry;
+    return {
+      ...wrapper,
+      RawTransaction: Object.fromEntries(
+        Object.entries(inner).map(([name, field]) => [name, formatAmountField(name, field)])
+      ),
+    };
+  });
+}
+
 function formatField(name: string, value: unknown): string {
-  const amount = AMOUNT_FIELDS.has(name) ? formatAmount(value) : undefined;
-  if (amount !== undefined) return amount;
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  return JSON.stringify(value, null, 2);
+  const formatted =
+    name === 'RawTransactions' ? formatInnerTransactions(value) : formatAmountField(name, value);
+  if (typeof formatted === 'string') return formatted;
+  if (typeof formatted === 'number' || typeof formatted === 'boolean') return String(formatted);
+  return JSON.stringify(formatted, null, 2);
 }
 
 /**

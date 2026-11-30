@@ -590,6 +590,32 @@ describe('PrivySession', () => {
     await session.disconnect();
   });
 
+  it('hides redirect-based dashboard methods without a usable redirectUri', async () => {
+    mocks.fetchPrivyRoute.mockResolvedValue({
+      email_auth: true,
+      google_oauth: true,
+      farcaster_auth: true,
+    });
+    for (const redirectUri of [undefined, 'wallet/privy']) {
+      const session = new PrivySession({ appId: 'app-216', redirectUri });
+      await expect(session.getLoginMethods()).resolves.toEqual([
+        expect.objectContaining({ id: 'email' }),
+      ]);
+      await session.disconnect();
+    }
+
+    const session = new PrivySession({
+      appId: 'app-216',
+      redirectUri: `${window.location.origin}/wallet/privy`,
+    });
+    await expect(session.getLoginMethods()).resolves.toEqual([
+      expect.objectContaining({ id: 'email' }),
+      expect.objectContaining({ id: 'google' }),
+      expect.objectContaining({ id: 'farcaster' }),
+    ]);
+    await session.disconnect();
+  });
+
   it('retries an iframe readiness ping that resolves false', async () => {
     mocks.ping.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const session = new PrivySession({ ...options(), requestTimeoutMs: 1_000 });
@@ -1798,7 +1824,7 @@ describe('PrivySession', () => {
     await session.disconnect();
   });
 
-  it('creates a fresh signer after disconnecting a stalled embedded MFA invocation', async () => {
+  it('retires a stalled embedded signer so the next signature gets a fresh client', async () => {
     configureExistingUser();
     mocks.rawSign.mockImplementation(async (_client, sign) => {
       await sign({ message: 'wallet-api-request' });
@@ -1818,12 +1844,12 @@ describe('PrivySession', () => {
     await expect(session.signHash(wallet, hash, signal)).rejects.toMatchObject({
       code: 'OPERATION_TIMEOUT',
     });
-    await expect(session.signHash(wallet, hash, signal)).rejects.toThrow('previous hash signing');
-    expect(mocks.signWithUserSigner).toHaveBeenCalledOnce();
-    await session.disconnect();
-    const restored = await session.connect('custom', signal);
+    // The stalled iframe call never settles; the next signature must not wait on it.
+    await expect(session.signHash(wallet, hash, signal)).resolves.toBe(`0x${'ab'.repeat(64)}`);
     expect(mocks.Privy).toHaveBeenCalledTimes(2);
-    await expect(session.signHash(restored, hash, signal)).resolves.toBe(`0x${'ab'.repeat(64)}`);
+    expect(mocks.signWithUserSigner).toHaveBeenCalledTimes(2);
+    mocks.getAccessToken.mockResolvedValue(accessToken(userId));
+    await expect(session.getAccessToken()).resolves.toBe(accessToken(userId));
     release();
     await session.disconnect();
   });

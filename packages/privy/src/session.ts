@@ -710,6 +710,7 @@ export class PrivySession {
     }
 
     await this.waitForSigningInvocation(signal, expectedGeneration);
+    const userActionScope = {};
     let acceptingSignerRequests = true;
     let mfaInvocation: PrivyMfaInvocation | undefined;
     let mfaReason: 'mfa_required' | 'mfa_cancelled' | 'mfa_timeout' | undefined;
@@ -725,7 +726,7 @@ export class PrivySession {
                 throw operationTimeout('Privy hash signing', 'request_timeout');
               // Only the embedded signer uses Privy's shared MFA deferred. The
               // subsequent wallet API request may outlive its network deadline.
-              const invocation = this.mfaController.beginInvocation();
+              const invocation = this.mfaController.beginInvocation(userActionScope);
               mfaInvocation = invocation;
               const finish = () => {
                 if (this.signingInvocation?.mfa === invocation) this.signingInvocation = undefined;
@@ -748,7 +749,9 @@ export class PrivySession {
         expectedGeneration,
         'Privy hash signing',
         this.requestTimeoutMs,
-        true
+        true,
+        'request_timeout',
+        userActionScope
       );
     } catch (error) {
       // Whatever failed may be what the verification covers; check again next time.
@@ -757,7 +760,12 @@ export class PrivySession {
         signal.aborted || (error as { reason?: string })?.reason === 'mfa_cancelled'
           ? 'mfa_cancelled'
           : 'mfa_timeout';
-      if (mfaInvocation) this.mfaController.abandonInvocation(mfaInvocation, reason);
+      if (mfaInvocation) {
+        this.mfaController.abandonInvocation(mfaInvocation, reason);
+        // The iframe call outlived its operation and may never settle. Later
+        // signatures must not wait on it, so it gets a fresh client instead.
+        if (this.signingInvocation?.mfa === mfaInvocation) this.retireStalledSigner();
+      }
       if (!(error as { reason?: unknown })?.reason && mfaReason) {
         const original = error instanceof Error ? error : new Error(String(error));
         const wrapped = new Error(original.message);
@@ -789,10 +797,13 @@ export class PrivySession {
 
   private retireStalledSigner(): void {
     if (!this.signingInvocation) return;
-    // An iframe call can outlive teardown. A new session must own a fresh
-    // client and MFA deferred even if that old call never settles.
+    // An iframe call can outlive its operation or teardown. Later signatures
+    // must own a fresh client, iframe and MFA deferred even if that old call
+    // never settles.
     this.mfaController.finishInvocation(this.signingInvocation.mfa);
+    this.mfaController.detach();
     this.signingInvocation = undefined;
+    this.cleanupIframe();
     this.client = undefined;
     this.initializePromise = undefined;
   }
@@ -845,13 +856,15 @@ export class PrivySession {
   }
 
   async getAccessToken(signal: AbortSignal = new AbortController().signal): Promise<string | null> {
-    const client = this.client;
     const wallet = this.currentWallet;
-    if (!client || !wallet || this.sessionLost) return null;
+    if (!wallet || this.sessionLost) return null;
+    const generation = this.lifecycleGeneration;
+    // A retired stalled signer leaves the session without a client until next use.
+    const client = await this.ensureClient(signal, generation);
     const token = await this.runOperation(
       () => client.getAccessToken(),
       signal,
-      this.lifecycleGeneration,
+      generation,
       'Privy access token'
     );
     if (wallet !== this.currentWallet || !token || accessTokenUserId(token) !== wallet.userId)
@@ -895,7 +908,8 @@ export class PrivySession {
         this.requestTimeoutMs,
         false,
         'request_timeout',
-        pauseForUserAction
+        // The MFA controller reports this operation's passkey sheet under its signal.
+        pauseForUserAction ? controller.signal : undefined
       );
       this.assertMfaContext(generation, controller.signal, wallet, userId);
       return result;
@@ -1061,7 +1075,13 @@ export class PrivySession {
       if (explicit) methods.set(method.id, explicit);
     }
     const allowed = this.options.allowedLoginMethods;
-    return [...methods.values()].filter((method) => !allowed || allowed.includes(method.id));
+    // OAuth and Farcaster return through redirectUri, so without one they cannot complete.
+    const redirects = this.redirectURL() !== null;
+    return [...methods.values()].filter(
+      (method) =>
+        (!allowed || allowed.includes(method.id)) &&
+        (redirects || (method.kind !== 'oauth' && method.kind !== 'farcaster'))
+    );
   }
 
   private resolveLoginMethod(id: string, config: DashboardConfig): ResolvedLoginMethod | undefined {
@@ -2235,11 +2255,12 @@ export class PrivySession {
   }
 
   private async checkSession(wallet: PrivyWallet): Promise<void> {
-    if (!this.client || this.currentWallet?.id !== wallet.id || this.sessionLost) return;
+    const client = this.client;
+    if (!client || this.currentWallet?.id !== wallet.id || this.sessionLost) return;
     const generation = this.lifecycleGeneration;
     try {
       const token = await this.trackOperation(
-        () => this.client!.getAccessToken(),
+        () => client.getAccessToken(),
         () => {
           if (generation !== this.lifecycleGeneration) throw createWalletError.notConnected();
         }
@@ -2251,7 +2272,7 @@ export class PrivySession {
       }
       const user = userFromResponse(
         await this.trackOperation(
-          () => this.client!.user.refreshUser(),
+          () => client.user.refreshUser(),
           () => {
             if (generation !== this.lifecycleGeneration) throw createWalletError.notConnected();
           }
@@ -2314,7 +2335,7 @@ export class PrivySession {
     timeoutMs = this.requestTimeoutMs,
     pauseForMfa = false,
     timeoutReason: WalletErrorReason = 'request_timeout',
-    pauseTimerOnUserAction = pauseForMfa
+    userActionScope?: object
   ): Promise<T> {
     this.assertGeneration(generation, signal);
     let abortHandler: (() => void) | undefined;
@@ -2338,8 +2359,8 @@ export class PrivySession {
         Math.max(1, timeoutBudget)
       );
     };
-    if (pauseTimerOnUserAction) {
-      unsubscribeMfa = this.mfaController.onUserAction((active) => {
+    if (userActionScope) {
+      unsubscribeMfa = this.mfaController.onUserAction(userActionScope, (active) => {
         if (active) {
           if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
           timeoutTimer = undefined;

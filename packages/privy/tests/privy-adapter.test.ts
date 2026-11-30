@@ -164,6 +164,21 @@ describe('PrivyAdapter', () => {
     await expect(adapter.getAccessToken()).resolves.toBeNull();
   });
 
+  it('reports a redirectUri that is not an absolute URL as a configuration error', () => {
+    expect(
+      new PrivyAdapter({ ...options, redirectUri: undefined }).getMissingConfiguration()
+    ).toEqual([]);
+    expect(
+      new PrivyAdapter({
+        ...options,
+        redirectUri: 'https://app.example/privy',
+      }).getMissingConfiguration()
+    ).toEqual([]);
+    expect(
+      new PrivyAdapter({ ...options, redirectUri: '/wallet/privy' }).getMissingConfiguration()
+    ).toEqual(['redirectUri']);
+  });
+
   it.each([
     ['mfa_required', WalletErrorCode.SIGN_FAILED],
     ['mfa_cancelled', WalletErrorCode.SIGN_REJECTED],

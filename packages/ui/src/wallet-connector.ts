@@ -1239,9 +1239,15 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
       const sameRequestedMethod =
         loginMethod !== null &&
         this.requestedLoginMethod?.toLowerCase() === loginMethod.toLowerCase();
-      const connectionAlreadyInFlight = Boolean(manager.connectingWallet);
-      const shouldSelectLoginMethod =
-        loginMethod !== null && !sameRequestedMethod && !connectionAlreadyInFlight;
+      const shouldSelectLoginMethod = loginMethod !== null && !sameRequestedMethod;
+      if (shouldSelectLoginMethod && manager.connectingWallet) {
+        // Waiting here would resolve with a connection the caller did not ask for.
+        return Promise.reject(
+          new Error(
+            `Cannot start the ${loginMethod} sign-in method while another connection is in progress.`
+          )
+        );
+      }
       if (shouldSelectLoginMethod) this.requestedLoginMethod = loginMethod;
 
       return new Promise<AccountInfo>((resolve, reject) => {
@@ -1356,6 +1362,11 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
     }
 
     public connectSocialLogin(socialLoginId: string): void {
+      void this.startSocialLogin(socialLoginId);
+    }
+
+    /** Start a social login; the result settles with its connection attempt. */
+    private startSocialLogin(socialLoginId: string): Promise<void> | undefined {
       const socialLogin = this.getAllSocialLogins().find(({ id }) => id === socialLoginId);
       const manager = this.walletManager;
       const wallet = socialLogin
@@ -1365,9 +1376,9 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
         ? this.getConfiguredSocialAdapterIds(manager)
         : new Set<string>();
       if (!socialLogin || !wallet || !configuredAdapterIds.has(wallet.id) || !this.walletService)
-        return;
+        return undefined;
 
-      void this.walletService.connectWallet(socialLogin.adapterId, socialLogin.connectOptions, {
+      return this.walletService.connectWallet(socialLogin.adapterId, socialLogin.connectOptions, {
         socialLoginId: socialLogin.id,
         label: socialLogin.label,
         icon: socialLogin.icon ?? wallet.icon,
@@ -1392,9 +1403,16 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
 
     /** Find and start a discovered login method requested by openAndWait(). */
     private async selectLoginMethod(method: string, generation: number): Promise<void> {
+      // The request ends with the connection it started, or now if it started none.
+      let connection: Promise<void> | undefined;
+      const release = (): void => {
+        if (generation === this.loginMethodGeneration) this.requestedLoginMethod = null;
+      };
       const manager = this.walletManager;
-      if (!manager || !this.walletService) return;
-      if (manager.connectingWallet) return;
+      if (!manager || !this.walletService || manager.connectingWallet) {
+        release();
+        return;
+      }
       const controller = new AbortController();
       this.loginMethodController = controller;
       const isCurrent = () =>
@@ -1416,7 +1434,7 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
           throw new Error(`Sign-in method "${method}" is ambiguous.`);
         }
         if (explicitIdMatches.length === 1) {
-          this.connectSocialLogin(explicitIdMatches[0].id);
+          connection = this.startSocialLogin(explicitIdMatches[0].id);
           return;
         }
 
@@ -1489,13 +1507,15 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
         }
         if (!isCurrent() || manager.connectingWallet) return;
         const selected = matches[0];
-        this.walletService.connectWallet(selected.adapterId, selected.connectOptions, {
+        connection = this.walletService.connectWallet(selected.adapterId, selected.connectOptions, {
           socialLoginId: selected.id,
           label: selected.label,
           icon: selected.icon,
         });
       } finally {
         if (this.loginMethodController === controller) this.loginMethodController = null;
+        if (connection) void connection.then(release, release);
+        else release();
       }
     }
 

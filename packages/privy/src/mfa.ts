@@ -112,8 +112,10 @@ export interface PrivyMfaInvocation {
 
 interface SigningInvocation extends PrivyMfaInvocation {
   abandoned: boolean;
+  /** Set only when the challenge itself failed, never because one happened. */
   reason?: MfaReason;
-  challenged: boolean;
+  /** Owner of the user actions this invocation's challenge starts. */
+  scope?: object;
 }
 
 type MfaReason = 'mfa_required' | 'mfa_cancelled' | 'mfa_timeout';
@@ -275,7 +277,7 @@ export class PrivyMfaController implements PrivyMfaApi {
         cancelled?: boolean;
       }
     | undefined;
-  private readonly userActionListeners = new Set<(active: boolean) => void>();
+  private readonly userActionListeners = new Map<object, Set<(active: boolean) => void>>();
 
   constructor(
     private readonly mode: PrivyMfaMode = 'prompt',
@@ -303,11 +305,11 @@ export class PrivyMfaController implements PrivyMfaApi {
       // later sign may have installed a different deferred by then.
       const previous = rootPromise.current;
       const invocation = this.invocation;
-      if (invocation) invocation.challenged = true;
       if (this.active) {
         queueMicrotask(() => {
           const current = rootPromise.current;
           if (current && current !== this.active?.deferred) {
+            if (invocation) invocation.reason ??= 'mfa_required';
             current.reject(mfaError('Another Privy MFA request is already active', 'mfa_required'));
           }
         });
@@ -339,12 +341,16 @@ export class PrivyMfaController implements PrivyMfaApi {
     this.client = undefined;
   }
 
-  beginInvocation(): PrivyMfaInvocation {
+  /**
+   * `scope` receives the user-action notifications of this invocation's
+   * challenge through `onUserAction`.
+   */
+  beginInvocation(scope?: object): PrivyMfaInvocation {
     if (this.invocation) throw new Error('Another Privy signing invocation is still active');
     const invocation: SigningInvocation = {
       token: Symbol('signing'),
       abandoned: false,
-      challenged: false,
+      scope,
     };
     this.invocation = invocation;
     return invocation;
@@ -359,8 +365,7 @@ export class PrivyMfaController implements PrivyMfaApi {
 
   finishInvocation(invocation: PrivyMfaInvocation): MfaReason | undefined {
     if (this.invocation?.token !== invocation.token) return;
-    const reason =
-      this.invocation.reason ?? (this.invocation.challenged ? 'mfa_required' : undefined);
+    const reason = this.invocation.reason;
     if (this.active?.invocation?.token === invocation.token) {
       this.cleanupSubmitObserver(this.active);
       this.active = undefined;
@@ -369,10 +374,23 @@ export class PrivyMfaController implements PrivyMfaApi {
     return reason;
   }
 
-  /** Internal hook used to pause the enclosing signing request timer. */
-  onUserAction(callback: (active: boolean) => void): () => void {
-    this.userActionListeners.add(callback);
-    return () => this.userActionListeners.delete(callback);
+  /**
+   * Internal hook used to pause the timer of the operation that owns `scope`:
+   * a signing invocation's scope, or the signal passed to `linkPasskey`.
+   */
+  onUserAction(scope: object, callback: (active: boolean) => void): () => void {
+    let listeners = this.userActionListeners.get(scope);
+    if (!listeners) {
+      listeners = new Set();
+      this.userActionListeners.set(scope, listeners);
+    }
+    listeners.add(callback);
+    return () => {
+      listeners.delete(callback);
+      if (listeners.size === 0 && this.userActionListeners.get(scope) === listeners) {
+        this.userActionListeners.delete(scope);
+      }
+    };
   }
 
   /** End the challenge after the enclosing signing operation has settled. */
@@ -456,6 +474,7 @@ export class PrivyMfaController implements PrivyMfaApi {
           }
           throw error;
         }),
+      signal,
       signal
     );
     assertNotAborted(signal);
@@ -525,6 +544,7 @@ export class PrivyMfaController implements PrivyMfaApi {
           captured,
           controller.signal
         );
+        if (invocation) invocation.reason ??= 'mfa_required';
         root?.reject(mfaError('Privy requires passkey MFA', 'mfa_required'));
         return;
       }
@@ -550,8 +570,17 @@ export class PrivyMfaController implements PrivyMfaApi {
       const mode = this.mode;
       const answer =
         typeof mode === 'function'
-          ? await this.withUserAction((signal) => mode(request, signal), controller.signal)
-          : await this.prompt(request, controller.signal, () => controller.abort());
+          ? await this.withUserAction(
+              (signal) => mode(request, signal),
+              controller.signal,
+              invocation?.scope
+            )
+          : await this.prompt(
+              request,
+              controller.signal,
+              () => controller.abort(),
+              invocation?.scope
+            );
       if (this.active?.token !== token) return;
       const root = await this.challengeDeferred(rootPromise, previous, captured, controller.signal);
       if (!root) throw mfaError('Privy MFA did not start', 'mfa_required');
@@ -570,8 +599,9 @@ export class PrivyMfaController implements PrivyMfaApi {
       keepActive = true;
     } catch (error) {
       const mapped = this.mapError(error, controller.signal, timedOut);
-      const reason = (mapped as Error & { reason?: MfaReason }).reason;
-      if (invocation && reason) {
+      // Any failure of the challenge itself means the signature still needs MFA.
+      const reason = (mapped as Error & { reason?: MfaReason }).reason ?? 'mfa_required';
+      if (invocation) {
         invocation.reason = reason;
         invocation.abandoned = reason !== 'mfa_required';
       }
@@ -626,6 +656,8 @@ export class PrivyMfaController implements PrivyMfaApi {
           if (submitPromise.current === wrapped) submitPromise.current = original;
         }
         if (isMissingOrInvalidMfa(error)) {
+          // Privy rejected the assertion the user gave.
+          if (active.invocation) active.invocation.reason ??= 'mfa_required';
           queueMicrotask(() => {
             if (this.active?.token !== active.token) return;
             const replacement = rootPromise.current;
@@ -700,16 +732,17 @@ export class PrivyMfaController implements PrivyMfaApi {
   private async prompt(
     request: PrivyMfaRequest,
     signal: AbortSignal,
-    abort: () => void
+    abort: () => void,
+    scope: object | undefined
   ): Promise<PrivyMfaAnswer> {
     return await new Promise<PrivyMfaAnswer>((resolve, reject) => {
       let settled = false;
-      this.notifyUserAction(true);
+      this.notifyUserAction(scope, true);
       const finish = (callback: () => void): void => {
         if (settled) return;
         settled = true;
         signal.removeEventListener('abort', onAbort);
-        this.notifyUserAction(false);
+        this.notifyUserAction(scope, false);
         this.emitPrompt(null);
         callback();
       };
@@ -743,7 +776,8 @@ export class PrivyMfaController implements PrivyMfaApi {
 
   private async withUserAction<T>(
     operation: (signal: AbortSignal) => Promise<T>,
-    signal: AbortSignal
+    signal: AbortSignal,
+    scope: object | undefined
   ): Promise<T> {
     const controller = new AbortController();
     let timedOut = false;
@@ -753,7 +787,7 @@ export class PrivyMfaController implements PrivyMfaApi {
       controller.abort();
     }, this.timeoutMs);
     signal.addEventListener('abort', onAbort, { once: true });
-    this.notifyUserAction(true);
+    this.notifyUserAction(scope, true);
     try {
       return await withAbort(
         Promise.resolve().then(() => operation(controller.signal)),
@@ -765,17 +799,18 @@ export class PrivyMfaController implements PrivyMfaApi {
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', onAbort);
-      this.notifyUserAction(false);
+      this.notifyUserAction(scope, false);
     }
   }
 
-  private notifyUserAction(active: boolean): void {
+  private notifyUserAction(scope: object | undefined, active: boolean): void {
     try {
       this.onUserActionChange?.(active);
     } catch {
       // The enclosing timer observer cannot affect the MFA operation.
     }
-    for (const listener of [...this.userActionListeners]) {
+    const listeners = scope ? this.userActionListeners.get(scope) : undefined;
+    for (const listener of [...(listeners ?? [])]) {
       try {
         listener(active);
       } catch {

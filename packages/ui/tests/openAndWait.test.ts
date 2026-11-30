@@ -246,6 +246,52 @@ describe('<xrpl-wallet-connector>.openAndWait()', () => {
     }
   });
 
+  it('refuses a targeted login method while another connection is in progress', async () => {
+    const pendingConnect = deferred<AccountInfo>();
+    const other = { ...fakeAdapter('other'), connect: () => pendingConnect.promise };
+    const getLoginMethods = vi.fn(async () => [{ id: 'email', label: 'Email' }]);
+    const privy = { ...fakeAdapter('privy'), getLoginMethods };
+    const manager = createManager([other, privy]);
+    const element = mountConnector(manager);
+
+    const connecting = manager.connect('other');
+    await expect(element.openAndWait({ loginMethod: 'email' })).rejects.toThrow(/in progress/i);
+    expect(getLoginMethods).not.toHaveBeenCalled();
+
+    pendingConnect.resolve(ACCOUNT);
+    await connecting;
+  });
+
+  it('accepts a different login method after the requested one failed', async () => {
+    vi.useFakeTimers();
+    try {
+      const getLoginMethods = vi.fn(async () => [
+        { id: 'google', label: 'Google', connectOptions: { loginMethod: 'google' } },
+        { id: 'email', label: 'Email', connectOptions: { loginMethod: 'email' } },
+      ]);
+      const connect = vi
+        .fn<WalletAdapter['connect']>()
+        .mockRejectedValueOnce(new Error('OAuth prompt was closed'))
+        .mockResolvedValue(ACCOUNT);
+      const adapter = { ...fakeAdapter('privy'), getLoginMethods, connect };
+      const element = mountConnector(createManager([adapter]));
+
+      const google = element.openAndWait({ loginMethod: 'google' });
+      await vi.advanceTimersByTimeAsync(1000);
+      await flushPromises();
+      expect(connect).toHaveBeenCalledOnce();
+
+      const email = element.openAndWait({ loginMethod: 'email' });
+      await vi.advanceTimersByTimeAsync(1000);
+      await flushPromises();
+      expect(connect).toHaveBeenLastCalledWith(expect.objectContaining({ loginMethod: 'email' }));
+      await expect(email).resolves.toEqual(ACCOUNT);
+      await expect(google).resolves.toEqual(ACCOUNT);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rejects an ambiguous login label instead of choosing an adapter arbitrarily', async () => {
     const first = {
       ...fakeAdapter('first'),
