@@ -19,6 +19,16 @@ const wallet = {
   address: deriveAddress(publicKey),
 };
 
+// The outer Batch account signs the Batch itself; a BatchSigner comes from an
+// inner account that is not the outer one.
+const outerAccount = deriveAddress(
+  Array.from(secp256k1.getPublicKey('3'.padStart(64, '0')), (value) =>
+    value.toString(16).padStart(2, '0')
+  )
+    .join('')
+    .toUpperCase()
+);
+
 const innerTransaction = {
   TransactionType: 'AccountSet',
   Account: wallet.address,
@@ -29,7 +39,7 @@ const innerTransaction = {
 };
 const batch: Transaction = {
   TransactionType: 'Batch',
-  Account: wallet.address,
+  Account: outerAccount,
   Fee: '12',
   Sequence: 7,
   Flags: 0,
@@ -155,6 +165,32 @@ describe('Privy XLS-56 BatchSigner serialization', () => {
     expect(() => prepareBatchSignerInput(batch, wallet, { multisign: 1 } as never)).toThrow(
       'Batch multisign must be a boolean'
     );
+  });
+
+  it('refuses a contribution for the outer Batch account', () => {
+    const ownBatch = {
+      ...batch,
+      Account: wallet.address,
+      RawTransactions: [
+        { RawTransaction: innerTransaction },
+        { RawTransaction: { ...innerTransaction, Account: outerAccount, Sequence: 2 } },
+      ],
+    } as Transaction;
+    expect(() => prepareBatchSignerInput(ownBatch, wallet)).toThrow(
+      'The outer Batch Account signs the Batch itself'
+    );
+  });
+
+  it('accepts Batch Flags in the object form xrpl.js accepts', () => {
+    const numeric = prepareBatchSignerInput({ ...batch, Flags: 0x00010000 }, wallet);
+    const object = prepareBatchSignerInput(
+      { ...batch, Flags: { tfAllOrNothing: true } } as Transaction,
+      wallet
+    );
+    expect(object.signingBytes).toBe(numeric.signingBytes);
+    expect(() =>
+      prepareBatchSignerInput({ ...batch, Flags: { tfUnknown: true } } as never, wallet)
+    ).toThrow();
   });
 
   it('preserves a valid zero Sequence with TicketSequence in the signing preimage', () => {

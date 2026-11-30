@@ -279,7 +279,8 @@ const combined = multisign([contribution.tx_blob!, otherContributionBlob]);
 await client.submitAndWait(combined);
 
 const batchContribution = await privy.signBatch(batch, {
-  // Defaults to the connected wallet address. It must occur in RawTransactions.
+  // Defaults to the connected wallet address. It must occur in RawTransactions
+  // and must not be the outer Batch Account, which signs with sign() instead.
   batchAccount: connectedAccount,
   // `true` creates BatchSigner.Signers for the connected account. Omit it for
   // a regular-key BatchSigner entry.
@@ -296,7 +297,9 @@ Only the explicit `adapter.signBatch(batch, options)` hook creates a
 will combine all inner-account contributions first.
 
 `signBatch()` requires a fully prepared outer Batch (`Fee` plus `Sequence` or
-`TicketSequence`), rejects existing signatures and `BatchSigners`, and returns
+`TicketSequence`), rejects existing signatures and `BatchSigners`, rejects a
+contribution for the outer Batch `Account` (XLS-56 authorizes that account
+through the outer signature), and returns
 one contribution with `hash: ''`. Use the `combineBatchSigners` helper from
 your installed `xrpl` version or an equivalent server-side combiner; never
 submit an individual contribution. The adapter requires the installed

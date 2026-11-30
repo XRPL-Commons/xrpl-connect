@@ -179,6 +179,13 @@ describe('<xrpl-wallet-connector>.openAndWait()', () => {
       const connect = vi.fn(async () => ACCOUNT);
       const adapter = { ...fakeAdapter('privy'), getLoginMethods, connect };
       const element = mountConnector(createManager([adapter]));
+      const socialLoginIds: unknown[] = [];
+      for (const type of ['connecting', 'connected']) {
+        element.addEventListener(type, (event) => {
+          const id = (event as CustomEvent<{ socialLoginId?: string }>).detail?.socialLoginId;
+          if (id !== undefined) socialLoginIds.push(id);
+        });
+      }
 
       const first = element.openAndWait({ loginMethod: 'email' });
       const second = element.openAndWait({ loginMethod: 'email' });
@@ -187,6 +194,9 @@ describe('<xrpl-wallet-connector>.openAndWait()', () => {
 
       expect(getLoginMethods).toHaveBeenCalledOnce();
       expect(connect).toHaveBeenCalledOnce();
+      // The same id the chooser reports for this discovered method.
+      expect(socialLoginIds.length).toBeGreaterThan(0);
+      expect(new Set(socialLoginIds)).toEqual(new Set(['discovered:privy:email']));
       await expect(first).resolves.toEqual(ACCOUNT);
       await expect(second).resolves.toEqual(ACCOUNT);
     } finally {

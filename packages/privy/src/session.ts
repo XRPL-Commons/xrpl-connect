@@ -2267,10 +2267,13 @@ export class PrivySession {
   }
 
   private async checkSession(wallet: PrivyWallet): Promise<void> {
-    const client = this.client;
-    if (!client || this.currentWallet?.id !== wallet.id || this.sessionLost) return;
+    if (this.currentWallet?.id !== wallet.id || this.sessionLost) return;
     const generation = this.lifecycleGeneration;
     try {
+      // A retired stalled signer leaves no client until the next call creates
+      // one; monitoring must not lapse in the meantime.
+      const client = await this.ensureClient(new AbortController().signal, generation);
+      if (generation !== this.lifecycleGeneration || this.currentWallet?.id !== wallet.id) return;
       const token = await this.trackOperation(
         () => client.getAccessToken(),
         () => {

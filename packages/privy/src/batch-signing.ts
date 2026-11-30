@@ -52,6 +52,21 @@ function requireAddress(value: unknown, label: string): string {
   return value;
 }
 
+/** The numeric Batch flags, accepting the object form xrpl.js also accepts. */
+function batchFlags(transaction: Transaction, value: unknown): number {
+  if (value === undefined) return 0;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return requireUInt32(value, 'Batch Flags');
+  }
+  const convertTxFlagsToNumber = (
+    xrpl as unknown as { convertTxFlagsToNumber?: (tx: Transaction) => number }
+  ).convertTxFlagsToNumber;
+  if (typeof convertTxFlagsToNumber !== 'function') {
+    throw new Error('Batch Flags must be a 32-bit unsigned integer');
+  }
+  return requireUInt32(convertTxFlagsToNumber(transaction), 'Batch Flags');
+}
+
 function requireFee(value: unknown): void {
   if (typeof value !== 'string' || !/^[0-9]+$/.test(value)) {
     throw new Error(
@@ -134,7 +149,7 @@ export function prepareBatchSignerInput(
             throw new Error('Batch Sequence must be 0 when TicketSequence is provided');
           })();
   const sequenceNumber = requireUInt32(sequence, 'Batch Sequence');
-  const flags = input.Flags === undefined ? 0 : requireUInt32(input.Flags, 'Batch Flags');
+  const flags = batchFlags(transaction, input.Flags);
 
   const rawTransactions = input.RawTransactions;
   if (!Array.isArray(rawTransactions) || rawTransactions.length === 0) {
@@ -169,6 +184,13 @@ export function prepareBatchSignerInput(
   );
   if (!involvedAccounts.has(batchAccount)) {
     throw new Error('BatchSigner Account must be an account in RawTransactions');
+  }
+  if (batchAccount === input.Account) {
+    // XLS-56: the outer account authorizes its inner transactions through the
+    // outer signature, and a BatchSigner for it makes the Batch invalid.
+    throw new Error(
+      'The outer Batch Account signs the Batch itself; use sign() or signAndSubmit() instead of signBatch()'
+    );
   }
 
   const signerOption = optionRecord.multisign;

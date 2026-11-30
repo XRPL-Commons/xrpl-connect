@@ -260,6 +260,57 @@ describe('Privy transaction MFA', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([
+    ['submitted', () => undefined],
+    ['rejected', () => new Error('enrollment failed')],
+  ])(
+    'releases a challenge outside a signature once its submission is %s',
+    async (_label, outcome) => {
+      const fixture = clientFixture();
+      const prompts: Array<Record<string, unknown> | null> = [];
+      const controller = new PrivyMfaController(
+        'prompt',
+        (prompt) => {
+          prompts.push(prompt as Record<string, unknown> | null);
+          return true;
+        },
+        () => 'https://wallet.example',
+        1_000
+      );
+      controller.attach(fixture.client);
+      vi.stubGlobal('navigator', {
+        credentials: { get: vi.fn().mockResolvedValue(credential()) },
+      });
+
+      // A challenge raised by passkey enrollment has no signing invocation.
+      const challenge = deferred();
+      fixture.emitMfaRequired();
+      fixture.rootPromise.current = challenge;
+      await vi.waitFor(() => expect(prompts.some((prompt) => prompt !== null)).toBe(true));
+      const enrollPrompt = prompts.find((value) => value !== null);
+      expect(enrollPrompt?.description).toMatch(/confirm this change/);
+      fixture.submitPromise.current = deferred();
+      await (enrollPrompt?.submit as () => Promise<void>)();
+      await vi.waitFor(() => expect(challenge.resolve).toHaveBeenCalledOnce());
+      const error = outcome();
+      if (error) fixture.submitPromise.current!.reject(error);
+      else fixture.submitPromise.current!.resolve(undefined);
+
+      // The next signature gets its own challenge instead of mfa_required.
+      prompts.length = 0;
+      const invocation = controller.beginInvocation();
+      const signing = deferred();
+      fixture.emitMfaRequired();
+      fixture.rootPromise.current = signing;
+      await vi.waitFor(() => expect(prompts.some((prompt) => prompt !== null)).toBe(true));
+      expect(prompts.find((value) => value !== null)?.description).toMatch(/transaction/);
+      expect(signing.reject).not.toHaveBeenCalled();
+      controller.abandonInvocation(invocation);
+      controller.finishInvocation(invocation);
+      vi.unstubAllGlobals();
+    }
+  );
+
   it('reports no MFA reason once the user completed the challenge', async () => {
     const fixture = clientFixture();
     const prompts: Array<Record<string, unknown> | null> = [];

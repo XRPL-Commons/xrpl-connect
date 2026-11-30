@@ -119,6 +119,9 @@ const batchTransaction: Transaction = {
     },
   ],
 } as Transaction;
+// A Batch the wallet contributes to as an inner account: another account owns
+// and signs the outer Batch.
+const contributionBatch = { ...batchTransaction, Account: otherAddress } as Transaction;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -681,7 +684,7 @@ describe('PrivyAdapter transaction review', () => {
   it('creates an explicit BatchSigner contribution without changing outer Batch signing', async () => {
     const adapter = await connected();
     const { nextReview } = watchPrompts(adapter);
-    const contributionPromise = adapter.signBatch(batchTransaction);
+    const contributionPromise = adapter.signBatch(contributionBatch);
     const contributionPrompt = await nextReview(1);
 
     expect(contributionPrompt.review?.signingRole).toBe('batch');
@@ -707,10 +710,10 @@ describe('PrivyAdapter transaction review', () => {
     expect(contribution.tx_json?.BatchSigners).toHaveLength(1);
     expect(decode(contribution.tx_blob!).BatchSigners).toHaveLength(1);
     const contributionPreimage = encodeForSigningBatch({
-      account: batchTransaction.Account,
-      sequence: batchTransaction.Sequence,
-      flags: batchTransaction.Flags,
-      txIDs: [hashes.hashSignedTx(batchTransaction.RawTransactions![0].RawTransaction as never)],
+      account: contributionBatch.Account,
+      sequence: contributionBatch.Sequence,
+      flags: contributionBatch.Flags,
+      txIDs: [hashes.hashSignedTx(contributionBatch.RawTransactions![0].RawTransaction as never)],
       batchAccount: wallet.address,
     });
     expect(verifyKeypairSignature(contributionPreimage, contribution.signature!, publicKey)).toBe(
@@ -739,7 +742,7 @@ describe('PrivyAdapter transaction review', () => {
   it('distinguishes BatchSigner account contexts in sequential prompts', async () => {
     const adapter = await connected();
     const { nextReview } = watchPrompts(adapter);
-    const first = adapter.signBatch(batchTransaction);
+    const first = adapter.signBatch(contributionBatch);
     const firstPrompt = await nextReview(1);
     expect(firstPrompt.review?.batchAccount).toBe(wallet.address);
     firstPrompt.cancel();

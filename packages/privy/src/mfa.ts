@@ -575,12 +575,7 @@ export class PrivyMfaController implements PrivyMfaApi {
               controller.signal,
               invocation?.scope
             )
-          : await this.prompt(
-              request,
-              controller.signal,
-              () => controller.abort(),
-              invocation?.scope
-            );
+          : await this.prompt(request, controller.signal, () => controller.abort(), invocation);
       if (this.active?.token !== token) return;
       const root = await this.challengeDeferred(rootPromise, previous, captured, controller.signal);
       if (!root) throw mfaError('Privy MFA did not start', 'mfa_required');
@@ -592,11 +587,13 @@ export class PrivyMfaController implements PrivyMfaApi {
       }
       const submitPromise = client.mfaPromises?.submitPromise;
       const active = this.active;
-      if (submitPromise && active?.token === token) {
-        this.installSubmitObserver(active, submitPromise, rootPromise, root);
-      }
+      const observed = Boolean(submitPromise && active?.token === token);
+      if (observed) this.installSubmitObserver(active!, submitPromise!, rootPromise, root);
       root.resolve(answer);
-      keepActive = true;
+      // A signing invocation releases its challenge in finishInvocation(). A
+      // challenge outside a signature (passkey enrollment) has no such owner and
+      // ends once Privy settles the submission it observes.
+      keepActive = Boolean(invocation) || observed;
     } catch (error) {
       // An invocation abandoned while this challenge was pending (a request
       // timeout or an explicit cancel) keeps the reason that abandoned it: the
@@ -654,12 +651,20 @@ export class PrivyMfaController implements PrivyMfaApi {
   ): void {
     const original = submitPromise.current;
     active.submitPromise = submitPromise;
+    // Without a signing invocation nothing else ends this challenge.
+    const releaseUnowned = (): void => {
+      if (!active.invocation && this.active?.token === active.token) {
+        this.cleanupSubmitObserver(active);
+        this.active = undefined;
+      }
+    };
     const wrapped: SubmitDeferredValue = {
       resolve: (value) => {
         try {
           original?.resolve(value);
         } finally {
           if (submitPromise.current === wrapped) submitPromise.current = original;
+          releaseUnowned();
         }
       },
       reject: (error) => {
@@ -677,7 +682,10 @@ export class PrivyMfaController implements PrivyMfaApi {
             if (replacement && replacement !== baseline) {
               this.rejectReplacementRoot(active, replacement);
             }
+            releaseUnowned();
           });
+        } else {
+          releaseUnowned();
         }
       },
     };
@@ -746,8 +754,9 @@ export class PrivyMfaController implements PrivyMfaApi {
     request: PrivyMfaRequest,
     signal: AbortSignal,
     abort: () => void,
-    scope: object | undefined
+    invocation: SigningInvocation | undefined
   ): Promise<PrivyMfaAnswer> {
+    const scope = invocation?.scope;
     return await new Promise<PrivyMfaAnswer>((resolve, reject) => {
       let settled = false;
       this.notifyUserAction(scope, true);
@@ -769,7 +778,9 @@ export class PrivyMfaController implements PrivyMfaApi {
       const shown = this.emitPrompt({
         kind: 'mfa',
         title: 'Confirm with your passkey',
-        description: 'Use Face ID, Touch ID, or your security key to approve this transaction.',
+        description: invocation
+          ? 'Use Face ID, Touch ID, or your security key to approve this transaction.'
+          : 'Use Face ID, Touch ID, or your security key to confirm this change.',
         submitLabel: 'Confirm',
         submit: async () => {
           try {

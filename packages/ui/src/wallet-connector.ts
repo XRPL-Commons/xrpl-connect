@@ -1493,7 +1493,8 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
             const normalizedLabel = label.toLowerCase();
             const mapped = {
               adapterId: wallet.id,
-              id,
+              // The same id the chooser reports for this discovered method.
+              id: `discovered:${wallet.id}:${id}`,
               label,
               icon: candidate.icon ?? wallet.icon,
               connectOptions: candidate.connectOptions,

@@ -75,7 +75,10 @@ export interface PrivySessionOptions {
   timeoutMs?: number;
   /** Timeout for a single Privy/network request. Defaults to `timeoutMs`, then 15 seconds. */
   requestTimeoutMs?: number;
-  /** Time allowed for a user-controlled MFA prompt. Defaults to 60 seconds. */
+  /**
+   * Time allowed for a user-controlled MFA prompt. Defaults to `timeoutMs` when
+   * that is longer than 60 seconds, otherwise to 60 seconds.
+   */
   userActionTimeoutMs?: number;
   /** Timeout used while waiting for logout and cleanup. Defaults to `timeoutMs`, then 15 seconds. */
   teardownTimeoutMs?: number;

@@ -1963,6 +1963,29 @@ describe('PrivySession', () => {
     expect(Date.now() - started).toBeLessThan(90);
   });
 
+  it('keeps monitoring the session after a stalled signer was retired', async () => {
+    configureExistingUser();
+    mocks.rawSign.mockImplementation(async (_client, sign) => {
+      await sign({ message: 'wallet-api-request' });
+      return { data: { encoding: 'hex', signature: `0x${'ab'.repeat(64)}` } };
+    });
+    mocks.signWithUserSigner.mockImplementationOnce(() => new Promise<void>(() => undefined));
+    const session = new PrivySession({ ...options(), requestTimeoutMs: 30, teardownTimeoutMs: 10 });
+    const signal = new AbortController().signal;
+    const wallet = await session.connect('custom', signal);
+    await expect(session.signHash(wallet, `0x${'12'.repeat(32)}`, signal)).rejects.toMatchObject({
+      code: 'OPERATION_TIMEOUT',
+    });
+    const lost = vi.fn();
+    session.onSessionLost(lost);
+
+    // The Privy session is revoked elsewhere while no client exists.
+    mocks.getAccessToken.mockResolvedValue(null);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(lost).toHaveBeenCalledTimes(1));
+    await session.disconnect();
+  });
+
   it('does not report transient or configuration refresh errors as session loss, but reports token expiry', async () => {
     configureExistingUser();
     const session = makeSession();

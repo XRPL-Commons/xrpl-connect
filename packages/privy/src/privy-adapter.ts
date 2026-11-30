@@ -369,7 +369,9 @@ export class PrivyWalletAdapter implements WalletAdapter {
 
   /**
    * Sign one XLS-56 BatchSigner contribution. This never submits: callers must
-   * combine contributions before submitting the outer Batch transaction.
+   * combine contributions before submitting the outer Batch transaction. The
+   * outer Batch `Account` never contributes a BatchSigner; it signs the Batch
+   * itself through `sign()` or `signAndSubmit()`.
    */
   async signBatch(
     transaction: Transaction,
