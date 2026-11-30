@@ -627,6 +627,19 @@ describe('PrivySession', () => {
     await session.disconnect();
   });
 
+  it('reports a rejected origin from the readiness ping without retrying', async () => {
+    const failure = Object.assign(new Error('Origin not allowed'), { code: 'invalid_origin' });
+    mocks.ping.mockRejectedValue(failure);
+    const session = new PrivySession({ ...options(), requestTimeoutMs: 5_000 });
+
+    await expect(session.connect('custom', new AbortController().signal)).rejects.toMatchObject({
+      code: 'CONFIGURATION_REQUIRED',
+      reason: 'origin_not_allowed',
+    });
+    expect(mocks.ping).toHaveBeenCalledTimes(1);
+    await session.disconnect();
+  });
+
   it('returns a token only while it belongs to the connected user', async () => {
     mocks.getAccessToken.mockResolvedValue(accessToken(userId));
     const session = makeSession();
@@ -1851,6 +1864,45 @@ describe('PrivySession', () => {
     mocks.getAccessToken.mockResolvedValue(accessToken(userId));
     await expect(session.getAccessToken()).resolves.toBe(accessToken(userId));
     release();
+    await session.disconnect();
+  });
+
+  it('continues with a fresh client when a stalled signer is retired during client setup', async () => {
+    configureExistingUser();
+    mocks.getAccessToken.mockResolvedValue(accessToken(userId));
+    const session = makeSession();
+    await session.connect('custom', new AbortController().signal);
+    const internals = session as unknown as {
+      mfaController: { beginInvocation(): unknown };
+      signingInvocation?: { promise: Promise<void>; mfa: unknown };
+      retireStalledSigner(): void;
+    };
+
+    // ensureClient is awaiting initialization when the signer is retired.
+    const token = session.getAccessToken();
+    internals.signingInvocation = {
+      promise: new Promise<void>(() => undefined),
+      mfa: internals.mfaController.beginInvocation(),
+    };
+    internals.retireStalledSigner();
+
+    await expect(token).resolves.toBe(accessToken(userId));
+    expect(mocks.Privy).toHaveBeenCalledTimes(2);
+    await session.disconnect();
+  });
+
+  it('does not count a prompt listener that throws as a delivered prompt', async () => {
+    const session = makeSession();
+    const emit = (prompt: null): boolean =>
+      (session as unknown as { emitAuthPrompt(value: null): boolean }).emitAuthPrompt(prompt);
+    const unsubscribe = session.onAuthPrompt(() => {
+      throw new Error('render failed');
+    });
+
+    expect(emit(null)).toBe(false);
+    session.onAuthPrompt(() => undefined);
+    expect(emit(null)).toBe(true);
+    unsubscribe();
     await session.disconnect();
   });
 

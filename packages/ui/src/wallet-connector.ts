@@ -1409,7 +1409,12 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
         if (generation === this.loginMethodGeneration) this.requestedLoginMethod = null;
       };
       const manager = this.walletManager;
-      if (!manager || !this.walletService || manager.connectingWallet) {
+      if (!manager || !this.walletService) {
+        release();
+        throw new Error(`Sign-in method "${method}" is not available.`);
+      }
+      if (manager.connectingWallet) {
+        // The waiter settles with the connection already in progress.
         release();
         return;
       }
@@ -1435,6 +1440,7 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
         }
         if (explicitIdMatches.length === 1) {
           connection = this.startSocialLogin(explicitIdMatches[0].id);
+          if (!connection) throw new Error(`Sign-in method "${method}" is not available.`);
           return;
         }
 

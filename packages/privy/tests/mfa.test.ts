@@ -156,6 +156,36 @@ describe('Privy transaction MFA', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps the timeout reason when a pending challenge is abandoned', async () => {
+    const fixture = clientFixture();
+    fixture.client.mfa.passkey.generateAuthenticationOptions.mockImplementation(
+      () => new Promise(() => undefined)
+    );
+    const controller = new PrivyMfaController(
+      'prompt',
+      () => true,
+      () => 'https://wallet.example',
+      1_000
+    );
+    controller.attach(fixture.client);
+    const invocation = controller.beginInvocation();
+
+    const challenge = deferred();
+    fixture.emitMfaRequired();
+    fixture.rootPromise.current = challenge;
+    await vi.waitFor(() =>
+      expect(fixture.client.mfa.passkey.generateAuthenticationOptions).toHaveBeenCalled()
+    );
+
+    controller.abandonInvocation(invocation);
+    // Let the aborted challenge settle before the signing request reads its reason.
+    await vi.waitFor(() => expect(challenge.reject).toHaveBeenCalledTimes(2));
+    for (const [error] of vi.mocked(challenge.reject).mock.calls) {
+      expect(error).toMatchObject({ reason: 'mfa_timeout', code: 'OPERATION_TIMEOUT' });
+    }
+    expect(controller.finishInvocation(invocation)).toBe('mfa_timeout');
+  });
+
   it('rejects an MFA event that arrives after its signing request timed out without showing a prompt', async () => {
     const fixture = clientFixture();
     const prompts: Array<Record<string, unknown> | null> = [];

@@ -1116,8 +1116,8 @@ export class PrivySession {
     let delivered = false;
     for (const callback of this.authPromptCallbacks) {
       try {
-        delivered = true;
         callback(prompt);
+        delivered = true;
       } catch {
         // UI observers are isolated from the authentication operation.
       }
@@ -1806,9 +1806,10 @@ export class PrivySession {
         ...(this.options.clientId ? { clientId: this.options.clientId } : {}),
       });
     }
+    const client = this.client;
     if (!this.initializePromise) {
       const initialize = this.trackOperation(
-        () => this.client!.initialize(),
+        () => client.initialize(),
         () => this.assertGeneration(generation, signal)
       );
       const initialization: Promise<void> = initialize.catch((error: unknown) => {
@@ -1833,8 +1834,11 @@ export class PrivySession {
       }
       throw error;
     }
-    this.mfaController.attach(this.client);
-    return this.client;
+    // A stalled signer retired while this call waited took its client with it;
+    // continue with the replacement instead of the retired instance.
+    if (this.client !== client) return this.ensureClient(signal, generation);
+    this.mfaController.attach(client);
+    return client;
   }
 
   private async tryGetAuthenticatedUser(
@@ -2205,7 +2209,15 @@ export class PrivySession {
             remaining
           );
         } catch (error) {
-          if (isWalletError(error) && error.code === WalletErrorCode.NOT_CONNECTED) throw error;
+          // Only a ping that timed out or found the iframe not ready is worth
+          // retrying; cancellation and configuration errors are final.
+          if (
+            isWalletError(error) &&
+            (error.code === WalletErrorCode.NOT_CONNECTED ||
+              error.code === WalletErrorCode.CONFIGURATION_REQUIRED)
+          ) {
+            throw error;
+          }
           ready = false;
         }
         if (!ready && Date.now() < deadline) {

@@ -292,6 +292,22 @@ describe('<xrpl-wallet-connector>.openAndWait()', () => {
     }
   });
 
+  it('rejects a requested social login whose adapter cannot start it', async () => {
+    const connect = vi.fn(async () => ACCOUNT);
+    const privy = {
+      ...fakeAdapter('privy'),
+      connect,
+      getMissingConfiguration: () => ['appId'],
+    };
+    const element = mountConnector(createManager([privy]));
+    element.socialLogins = [{ id: 'google', label: 'Google', adapterId: 'privy' }];
+
+    await expect(element.openAndWait({ loginMethod: 'google' })).rejects.toThrow(
+      'Sign-in method "google" is not available.'
+    );
+    expect(connect).not.toHaveBeenCalled();
+  });
+
   it('rejects an ambiguous login label instead of choosing an adapter arbitrarily', async () => {
     const first = {
       ...fakeAdapter('first'),

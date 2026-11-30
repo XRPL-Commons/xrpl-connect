@@ -598,10 +598,23 @@ export class PrivyMfaController implements PrivyMfaApi {
       root.resolve(answer);
       keepActive = true;
     } catch (error) {
-      const mapped = this.mapError(error, controller.signal, timedOut);
+      // An invocation abandoned while this challenge was pending (a request
+      // timeout or an explicit cancel) keeps the reason that abandoned it: the
+      // abort it triggered must not be reported as a different failure.
+      const abandonedReason = invocation?.abandoned ? invocation.reason : undefined;
+      const mapped = abandonedReason
+        ? mfaError(
+            abandonedReason === 'mfa_cancelled'
+              ? 'Passkey MFA was cancelled'
+              : abandonedReason === 'mfa_timeout'
+                ? 'Privy MFA timed out'
+                : 'Privy requires passkey MFA',
+            abandonedReason
+          )
+        : this.mapError(error, controller.signal, timedOut);
       // Any failure of the challenge itself means the signature still needs MFA.
       const reason = (mapped as Error & { reason?: MfaReason }).reason ?? 'mfa_required';
-      if (invocation) {
+      if (invocation && !abandonedReason) {
         invocation.reason = reason;
         invocation.abandoned = reason !== 'mfa_required';
       }
