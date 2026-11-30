@@ -1,10 +1,11 @@
-import { type WalletAuthPrompt } from 'xrpl-connect';
+import type { WalletAuthPrompt } from 'xrpl-connect/core';
 import { WalletError, WalletErrorCode } from 'xrpl-connect/core';
 import {
   asPasskeyCredential,
   bytesToBase64Url,
   passkeyAuthenticationOptions,
   passkeyRegistrationOptions,
+  passkeyRelyingParty,
   toRegistrationResponse,
   type PasskeyCredentialLike,
 } from './webauthn';
@@ -263,6 +264,8 @@ export class PrivyMfaController implements PrivyMfaApi {
   private client: MfaClient | undefined;
   private listener: (() => void) | undefined;
   private invocation?: SigningInvocation;
+  /** The signal of the link or enroll call whose Privy request is running. */
+  private ownerSignal?: AbortSignal;
   private active:
     | {
         token: symbol;
@@ -270,6 +273,8 @@ export class PrivyMfaController implements PrivyMfaApi {
         previous: DeferredValue | null;
         rootPromise: Deferred;
         invocation?: SigningInvocation;
+        /** The MFA operation (link or enroll) that raised a challenge outside a signature. */
+        owner?: AbortSignal;
         deferred?: DeferredValue;
         submitPromise?: SubmitPromise;
         submitOriginal?: SubmitDeferredValue | null;
@@ -305,6 +310,7 @@ export class PrivyMfaController implements PrivyMfaApi {
       // later sign may have installed a different deferred by then.
       const previous = rootPromise.current;
       const invocation = this.invocation;
+      const owner = invocation ? undefined : this.ownerSignal;
       if (this.active) {
         queueMicrotask(() => {
           const current = rootPromise.current;
@@ -317,11 +323,20 @@ export class PrivyMfaController implements PrivyMfaApi {
       }
       const token = Symbol('mfa');
       const controller = new AbortController();
-      this.active = { token, controller, previous, rootPromise, invocation };
+      this.active = { token, controller, previous, rootPromise, invocation, owner };
       queueMicrotask(() => {
         const deferred = rootPromise.current !== previous ? rootPromise.current : undefined;
         if (this.active?.token === token) this.active.deferred = deferred ?? undefined;
-        void this.handle(token, controller, previous, deferred ?? undefined, invocation);
+        // A challenge raised by a link or enroll call ends with that call: a
+        // timed-out or cancelled operation must not leave its prompt answerable.
+        if (owner) {
+          const end = (): void => {
+            if (this.active?.token === token) this.cancelActive('mfa_cancelled');
+          };
+          if (owner.aborted) end();
+          else owner.addEventListener('abort', end, { once: true });
+        }
+        void this.handle(token, controller, previous, deferred ?? undefined, invocation, owner);
       });
     };
     candidate.mfaPromises.on('mfaRequired', this.listener);
@@ -402,6 +417,12 @@ export class PrivyMfaController implements PrivyMfaApi {
     }
   }
 
+  /** Reject the active challenge only when it belongs to the operation that owns `scope`. */
+  cancelActiveFor(scope: object, reason: MfaReason = 'mfa_timeout'): void {
+    const active = this.active;
+    if (active && (active.invocation?.scope ?? active.owner) === scope) this.cancelActive(reason);
+  }
+
   /** Reject a challenge that outlived its enclosing signing operation. */
   cancelActive(reason: MfaReason = 'mfa_timeout'): void {
     const active = this.active;
@@ -479,7 +500,14 @@ export class PrivyMfaController implements PrivyMfaApi {
     );
     assertNotAborted(signal);
     const json = this.registrationResponse(credential);
-    await withAbort(passkey.linkWithPasskey(json, this.origin()), signal);
+    await this.asOwner(signal, () =>
+      // Verify against the relying party Privy registered the credential for,
+      // as passkey signup does.
+      withAbort(
+        passkey.linkWithPasskey!(json, passkeyRelyingParty(registration) ?? this.origin()),
+        signal
+      )
+    );
     assertNotAborted(signal);
     return {
       credentialId: json.id,
@@ -497,9 +525,26 @@ export class PrivyMfaController implements PrivyMfaApi {
     const credentialIds = [...(options.credentialIds ?? status.credentialIds)];
     if (credentialIds.length === 0) throw new Error('Link a passkey before enrolling MFA');
     if (!client.mfa?.submitEnrollMfa) throw new Error('Privy MFA enrollment is unavailable');
-    await withAbort(client.mfa.submitEnrollMfa({ method: 'passkey', credentialIds }), signal);
+    const submitEnrollMfa = client.mfa.submitEnrollMfa.bind(client.mfa);
+    await this.asOwner(signal, () =>
+      withAbort(submitEnrollMfa({ method: 'passkey', credentialIds }), signal)
+    );
     assertNotAborted(signal);
     return this.status({ signal });
+  }
+
+  /**
+   * Attribute an MFA challenge raised while `work` runs to the link or enroll
+   * call that owns `signal`, so its prompt pauses and ends with that call.
+   */
+  private async asOwner<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+    const previous = this.ownerSignal;
+    this.ownerSignal = signal;
+    try {
+      return await work();
+    } finally {
+      if (this.ownerSignal === signal) this.ownerSignal = previous;
+    }
   }
 
   private requireClient(): MfaClient {
@@ -512,7 +557,8 @@ export class PrivyMfaController implements PrivyMfaApi {
     controller: AbortController,
     previous: DeferredValue | null,
     captured?: DeferredValue,
-    invocation?: SigningInvocation
+    invocation?: SigningInvocation,
+    owner?: AbortSignal
   ): Promise<void> {
     const client = this.client;
     const rootPromise = client?.mfaPromises?.rootPromise;
@@ -573,9 +619,15 @@ export class PrivyMfaController implements PrivyMfaApi {
           ? await this.withUserAction(
               (signal) => mode(request, signal),
               controller.signal,
-              invocation?.scope
+              invocation?.scope ?? owner
             )
-          : await this.prompt(request, controller.signal, () => controller.abort(), invocation);
+          : await this.prompt(
+              request,
+              controller.signal,
+              () => controller.abort(),
+              invocation,
+              invocation?.scope ?? owner
+            );
       if (this.active?.token !== token) return;
       const root = await this.challengeDeferred(rootPromise, previous, captured, controller.signal);
       if (!root) throw mfaError('Privy MFA did not start', 'mfa_required');
@@ -754,9 +806,9 @@ export class PrivyMfaController implements PrivyMfaApi {
     request: PrivyMfaRequest,
     signal: AbortSignal,
     abort: () => void,
-    invocation: SigningInvocation | undefined
+    invocation: SigningInvocation | undefined,
+    scope: object | undefined
   ): Promise<PrivyMfaAnswer> {
-    const scope = invocation?.scope;
     return await new Promise<PrivyMfaAnswer>((resolve, reject) => {
       let settled = false;
       this.notifyUserAction(scope, true);

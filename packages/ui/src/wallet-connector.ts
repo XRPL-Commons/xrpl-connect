@@ -187,6 +187,8 @@ declare global {
 interface ConnectionWaiter {
   resolve(account: AccountInfo): void;
   reject(error: Error): void;
+  /** Whether this caller asked openAndWait() for a specific login method. */
+  requestedLoginMethod: boolean;
 }
 
 interface FocusReturnTarget {
@@ -640,9 +642,12 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
       for (const waiter of waiters) waiter.resolve(account);
     }
 
-    private rejectConnectionWaiters(error: Error): void {
-      const waiters = Array.from(this.connectionWaiters);
-      this.connectionWaiters.clear();
+    private rejectConnectionWaiters(
+      error: Error,
+      matches: (waiter: ConnectionWaiter) => boolean = () => true
+    ): void {
+      const waiters = Array.from(this.connectionWaiters).filter(matches);
+      for (const waiter of waiters) this.connectionWaiters.delete(waiter);
       for (const waiter of waiters) waiter.reject(error);
     }
 
@@ -1251,7 +1256,7 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
       if (shouldSelectLoginMethod) this.requestedLoginMethod = loginMethod;
 
       return new Promise<AccountInfo>((resolve, reject) => {
-        this.connectionWaiters.add({ resolve, reject });
+        this.connectionWaiters.add({ resolve, reject, requestedLoginMethod: loginMethod !== null });
         if (!this.isOpen) {
           void this.open().catch((error) => {
             this.rejectConnectionWaiters(error instanceof Error ? error : new Error(String(error)));
@@ -1397,7 +1402,8 @@ if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined') {
       const error = value instanceof Error ? value : new Error(String(value));
       this.requestedLoginMethod = null;
       this.loginMethodController = null;
-      this.rejectConnectionWaiters(error);
+      // Callers that did not ask for this method can still connect another way.
+      this.rejectConnectionWaiters(error, (waiter) => waiter.requestedLoginMethod);
       this.showWalletList();
     }
 

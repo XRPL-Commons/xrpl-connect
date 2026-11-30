@@ -640,6 +640,19 @@ describe('PrivySession', () => {
     await session.disconnect();
   });
 
+  it('keeps the last readiness ping failure on the iframe timeout', async () => {
+    const failure = new Error('iframe postMessage failed');
+    mocks.ping.mockRejectedValue(failure);
+    const session = new PrivySession({ ...options(), requestTimeoutMs: 100 });
+
+    await expect(session.connect('custom', new AbortController().signal)).rejects.toMatchObject({
+      code: 'OPERATION_TIMEOUT',
+      reason: 'iframe_not_ready',
+      originalError: failure,
+    });
+    await session.disconnect();
+  });
+
   it('returns a token only while it belongs to the connected user', async () => {
     mocks.getAccessToken.mockResolvedValue(accessToken(userId));
     const session = makeSession();

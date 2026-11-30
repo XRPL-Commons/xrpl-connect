@@ -79,7 +79,12 @@ async function emitCommonJsGraph() {
         target: 'node20',
         sourcemap: false,
       });
-      writeFileSync(esmPath.replace(/\.mjs$/, '.js'), code.replace(/\.mjs(?=["'])/g, '.js'));
+      // Point only the graph's own relative requires at the CommonJS files;
+      // other strings that end in `.mjs` belong to bundled code and stay as is.
+      writeFileSync(
+        esmPath.replace(/\.mjs$/, '.js'),
+        code.replace(/(\brequire\(\s*["']\.{1,2}\/[^"']*)\.mjs(?=["'])/g, '$1.js')
+      );
     })
   );
 }

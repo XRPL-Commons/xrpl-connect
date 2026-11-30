@@ -311,6 +311,81 @@ describe('Privy transaction MFA', () => {
     }
   );
 
+  it('pauses and ends an enrollment challenge with the enrollment call that raised it', async () => {
+    const fixture = clientFixture();
+    const prompts: Array<Record<string, unknown> | null> = [];
+    const controller = new PrivyMfaController(
+      'prompt',
+      (prompt) => {
+        prompts.push(prompt as Record<string, unknown> | null);
+        return true;
+      },
+      () => 'https://wallet.example',
+      1_000
+    );
+    controller.attach(fixture.client);
+    const challenge = deferred();
+    fixture.client.mfa.submitEnrollMfa.mockImplementation(() => {
+      // Privy asks for MFA while it handles the enrollment request.
+      fixture.emitMfaRequired();
+      fixture.rootPromise.current = challenge;
+      return new Promise(() => undefined);
+    });
+    const operation = new AbortController();
+    const userAction = vi.fn();
+    const stop = controller.onUserAction(operation.signal, userAction);
+
+    const enrolling = controller.enrollPasskey({ signal: operation.signal });
+    await vi.waitFor(() => expect(prompts.some((prompt) => prompt !== null)).toBe(true));
+    // The enrollment's own timer pauses while the user answers.
+    expect(userAction).toHaveBeenCalledWith(true);
+
+    // The enrollment call timed out or was cancelled: its prompt must close.
+    operation.abort();
+    await expect(enrolling).rejects.toMatchObject({ reason: 'mfa_cancelled' });
+    await vi.waitFor(() =>
+      expect(challenge.reject).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'mfa_cancelled' })
+      )
+    );
+    expect(prompts.at(-1)).toBeNull();
+    expect(userAction).toHaveBeenLastCalledWith(false);
+    stop();
+  });
+
+  it('cancels only the challenge owned by the timed-out operation', async () => {
+    const fixture = clientFixture();
+    fixture.client.mfa.passkey.generateAuthenticationOptions.mockImplementation(
+      () => new Promise(() => undefined)
+    );
+    const controller = new PrivyMfaController(
+      'prompt',
+      () => true,
+      () => 'https://wallet.example',
+      1_000
+    );
+    controller.attach(fixture.client);
+    const scope = {};
+    const invocation = controller.beginInvocation(scope);
+    const challenge = deferred();
+    fixture.emitMfaRequired();
+    fixture.rootPromise.current = challenge;
+    await vi.waitFor(() =>
+      expect(fixture.client.mfa.passkey.generateAuthenticationOptions).toHaveBeenCalled()
+    );
+
+    controller.cancelActiveFor({});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(challenge.reject).not.toHaveBeenCalled();
+    controller.cancelActiveFor(scope);
+    await vi.waitFor(() =>
+      expect(challenge.reject).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'mfa_timeout' })
+      )
+    );
+    controller.finishInvocation(invocation);
+  });
+
   it('reports no MFA reason once the user completed the challenge', async () => {
     const fixture = clientFixture();
     const prompts: Array<Record<string, unknown> | null> = [];
@@ -543,5 +618,33 @@ describe('Privy transaction MFA', () => {
       method: 'passkey',
       credentialIds: ['credential-id'],
     });
+  });
+
+  it('links a passkey against the relying party Privy registered it for', async () => {
+    const fixture = clientFixture();
+    const passkey = fixture.client.auth.passkey;
+    const registration = await passkey.generateRegistrationOptions();
+    passkey.generateRegistrationOptions.mockResolvedValueOnce({
+      ...registration,
+      relying_party: 'https://example.com',
+    });
+    const relyingParties: unknown[] = [];
+    passkey.linkWithPasskey.mockImplementationOnce((_response: unknown, relyingParty?: string) => {
+      relyingParties.push(relyingParty);
+      return Promise.resolve({});
+    });
+    const controller = new PrivyMfaController(
+      'prompt',
+      () => true,
+      () => 'https://wallet.example',
+      1_000
+    );
+    controller.attach(fixture.client);
+    const create = vi
+      .fn()
+      .mockResolvedValue(credential({ attestationObject: new Uint8Array([4, 5, 6]).buffer }));
+
+    await controller.linkPasskey({ credentials: { create } });
+    expect(relyingParties).toEqual(['https://example.com']);
   });
 });

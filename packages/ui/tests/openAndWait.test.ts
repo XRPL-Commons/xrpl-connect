@@ -318,6 +318,28 @@ describe('<xrpl-wallet-connector>.openAndWait()', () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
+  it('keeps callers that did not request a failed login method waiting', async () => {
+    const adapter = {
+      ...fakeAdapter('privy'),
+      getLoginMethods: async () => [{ id: 'email', label: 'Email' }],
+    };
+    const manager = createManager([adapter]);
+    const element = mountConnector(manager);
+
+    const plain = element.openAndWait();
+    await expect(element.openAndWait({ loginMethod: 'gogle' })).rejects.toThrow(/not available/i);
+    let settled = false;
+    void plain.then(
+      () => (settled = true),
+      () => (settled = true)
+    );
+    await flushPromises();
+    expect(settled).toBe(false);
+
+    await manager.connect('privy');
+    await expect(plain).resolves.toEqual(ACCOUNT);
+  });
+
   it('rejects an ambiguous login label instead of choosing an adapter arbitrarily', async () => {
     const first = {
       ...fakeAdapter('first'),

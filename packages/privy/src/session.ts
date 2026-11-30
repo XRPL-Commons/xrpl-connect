@@ -444,8 +444,12 @@ export class PrivySession {
           true
         ),
       enrollPasskey: (options = {}) =>
-        this.runMfaOperation('Privy MFA enrollment', options.signal, (signal) =>
-          this.mfaController.enrollPasskey({ credentialIds: options.credentialIds, signal })
+        this.runMfaOperation(
+          'Privy MFA enrollment',
+          options.signal,
+          (signal) =>
+            this.mfaController.enrollPasskey({ credentialIds: options.credentialIds, signal }),
+          true
         ),
     };
   }
@@ -2198,6 +2202,7 @@ export class PrivySession {
       this.assertGeneration(generation, signal);
       const deadline = Date.now() + this.requestTimeoutMs;
       let ready = false;
+      let lastError: unknown;
       while (!ready && Date.now() < deadline) {
         const remaining = deadline - Date.now();
         try {
@@ -2208,9 +2213,10 @@ export class PrivySession {
             'Privy embedded wallet readiness',
             remaining
           );
+          lastError = undefined;
         } catch (error) {
-          // Only a ping that timed out or found the iframe not ready is worth
-          // retrying; cancellation and configuration errors are final.
+          // A cold iframe fails its first pings in SDK-specific ways, so other
+          // errors are retried; cancellation and configuration errors are final.
           if (
             isWalletError(error) &&
             (error.code === WalletErrorCode.NOT_CONNECTED ||
@@ -2218,6 +2224,7 @@ export class PrivySession {
           ) {
             throw error;
           }
+          lastError = error;
           ready = false;
         }
         if (!ready && Date.now() < deadline) {
@@ -2225,7 +2232,12 @@ export class PrivySession {
         }
       }
       if (!ready) {
-        throw operationTimeout('Privy embedded wallet readiness', 'iframe_not_ready');
+        // Keep the last ping failure so a persistent cause stays visible.
+        throw createWalletError.operationTimeout(
+          'Privy embedded wallet readiness',
+          lastError instanceof Error ? lastError : undefined,
+          'iframe_not_ready'
+        );
       }
     } catch (error) {
       if (this.iframe === iframe) this.cleanupIframe();
@@ -2368,7 +2380,8 @@ export class PrivySession {
       timeoutTimer = setTimeout(
         () => {
           timeoutSettled = true;
-          if (pauseForMfa) this.mfaController.cancelActive();
+          // Only this operation's own challenge ends with its timeout.
+          if (pauseForMfa && userActionScope) this.mfaController.cancelActiveFor(userActionScope);
           rejectTimeout(operationTimeout(label, timeoutReason));
         },
         Math.max(1, timeoutBudget)
