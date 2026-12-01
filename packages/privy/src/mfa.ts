@@ -266,6 +266,8 @@ export class PrivyMfaController implements PrivyMfaApi {
   private invocation?: SigningInvocation;
   /** The signal of the link or enroll call whose Privy request is running. */
   private ownerSignal?: AbortSignal;
+  /** Settles once every link or enroll request queued so far has finished. */
+  private ownerQueue: Promise<void> = Promise.resolve();
   private active:
     | {
         token: symbol;
@@ -536,14 +538,26 @@ export class PrivyMfaController implements PrivyMfaApi {
   /**
    * Attribute an MFA challenge raised while `work` runs to the link or enroll
    * call that owns `signal`, so its prompt pauses and ends with that call.
+   * Privy has one MFA deferred per client and does not say which request
+   * raised a challenge, so these requests run one at a time: overlapping calls
+   * would make the owner ambiguous.
    */
   private async asOwner<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
-    const previous = this.ownerSignal;
-    this.ownerSignal = signal;
+    const previous = this.ownerQueue;
+    let release!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // A later call waits for this one and for everything queued before it,
+    // even if this call is cancelled while it waits.
+    this.ownerQueue = previous.then(() => finished);
     try {
+      await withAbort(previous, signal);
+      this.ownerSignal = signal;
       return await work();
     } finally {
-      if (this.ownerSignal === signal) this.ownerSignal = previous;
+      if (this.ownerSignal === signal) this.ownerSignal = undefined;
+      release();
     }
   }
 

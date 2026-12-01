@@ -411,8 +411,10 @@ export class PrivyWalletAdapter implements WalletAdapter {
           'Privy ordinary multisigning returns one contribution; combine and submit contributions separately'
         );
       }
-      if (transaction.TransactionType === 'Batch') assertBatchSubmissionReady(transaction);
+      // Check the prepared input: it carries the connected wallet as the outer
+      // Account even when the caller left Account out.
       const input = prepareSigningInput(transaction, wallet);
+      if (input.TransactionType === 'Batch') assertBatchSubmissionReady(input);
       // submitAndWait requires a ledger bound, even when Fee and Sequence are supplied.
       const prepared = await this.autofill(input, account.network, controller);
       // The review happens between ledger operations, so a slow answer holds

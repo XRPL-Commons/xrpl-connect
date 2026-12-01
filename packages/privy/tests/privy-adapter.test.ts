@@ -868,6 +868,22 @@ describe('PrivyAdapter transaction review', () => {
     await adapter.disconnect();
   });
 
+  it('submits an own-account Batch that leaves the outer Account to the adapter', async () => {
+    const adapter = await connected({ ...reviewedOptions, transactionReview: 'none' });
+    const { Account: _account, ...withoutAccount } = batchTransaction as unknown as Record<
+      string,
+      unknown
+    >;
+
+    await expect(
+      adapter.signAndSubmit(withoutAccount as SubmittableTransaction)
+    ).resolves.toMatchObject({
+      hash: 'validated-hash',
+      tx_json: { TransactionType: 'Batch', Account: wallet.address },
+    });
+    await adapter.disconnect();
+  });
+
   it('reviews the autofilled transaction before submitting it', async () => {
     const adapter = await connected();
     const { nextReview } = watchPrompts(adapter);

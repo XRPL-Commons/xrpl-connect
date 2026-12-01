@@ -353,6 +353,58 @@ describe('Privy transaction MFA', () => {
     stop();
   });
 
+  it('runs overlapping link and enroll requests one at a time so each challenge has one owner', async () => {
+    const fixture = clientFixture();
+    const prompts: Array<Record<string, unknown> | null> = [];
+    const controller = new PrivyMfaController(
+      'prompt',
+      (prompt) => {
+        prompts.push(prompt as Record<string, unknown> | null);
+        return true;
+      },
+      () => 'https://wallet.example',
+      1_000
+    );
+    controller.attach(fixture.client);
+    const challenge = deferred();
+    let finishLink!: () => void;
+    fixture.client.auth.passkey.linkWithPasskey.mockImplementationOnce(() => {
+      // Privy asks for MFA while it links the passkey.
+      fixture.emitMfaRequired();
+      fixture.rootPromise.current = challenge;
+      return new Promise((resolve) => {
+        finishLink = () => resolve({});
+      });
+    });
+    const link = new AbortController();
+    const enroll = new AbortController();
+    const linkActions = vi.fn();
+    const stopLink = controller.onUserAction(link.signal, linkActions);
+    const create = vi
+      .fn()
+      .mockResolvedValue(credential({ attestationObject: new Uint8Array([4, 5, 6]).buffer }));
+
+    const linking = controller.linkPasskey({ credentials: { create }, signal: link.signal });
+    await vi.waitFor(() => expect(prompts.some((prompt) => prompt !== null)).toBe(true));
+    const enrolling = controller.enrollPasskey({ signal: enroll.signal });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // The enrollment request waits for the link request instead of overlapping it.
+    expect(fixture.client.mfa.submitEnrollMfa).not.toHaveBeenCalled();
+    // The challenge belongs to the link call: its timer pauses, and ending the
+    // enrollment call does not close the link call's prompt.
+    expect(linkActions).toHaveBeenCalledWith(true);
+    enroll.abort();
+    await expect(enrolling).rejects.toMatchObject({ reason: 'mfa_cancelled' });
+    expect(challenge.reject).not.toHaveBeenCalled();
+
+    link.abort();
+    await expect(linking).rejects.toMatchObject({ reason: 'mfa_cancelled' });
+    await vi.waitFor(() => expect(challenge.reject).toHaveBeenCalled());
+    finishLink();
+    stopLink();
+  });
+
   it('cancels only the challenge owned by the timed-out operation', async () => {
     const fixture = clientFixture();
     fixture.client.mfa.passkey.generateAuthenticationOptions.mockImplementation(
