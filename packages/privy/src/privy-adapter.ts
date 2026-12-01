@@ -281,7 +281,9 @@ export class PrivyWalletAdapter implements WalletAdapter {
       return controller.signal.aborted ? null : token;
     } catch (error) {
       if (controller.signal.aborted) return null;
-      throw error;
+      // Like every other adapter method, report failures as WalletErrors.
+      if (isWalletError(error)) throw error;
+      throw createWalletError.unknown('Privy could not read the access token', asError(error));
     }
   }
 

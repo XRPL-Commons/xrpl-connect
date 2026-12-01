@@ -188,9 +188,34 @@ describe('Privy XLS-56 BatchSigner serialization', () => {
       wallet
     );
     expect(object.signingBytes).toBe(numeric.signingBytes);
+    expect(object.transaction.Flags).toBe(0x00010000);
     expect(() =>
       prepareBatchSignerInput({ ...batch, Flags: { tfUnknown: true } } as never, wallet)
     ).toThrow();
+  });
+
+  it('signs a Batch whose outer and inner Flags use the object form', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    const objectBatch = {
+      ...batch,
+      Flags: { tfAllOrNothing: true },
+      RawTransactions: [
+        { RawTransaction: { ...innerTransaction, Flags: { tfInnerBatchTxn: true } } },
+      ],
+    } as Transaction;
+    const numericBatch = { ...batch, Flags: 0x00010000 } as Transaction;
+
+    const signed = await signPreparedBatchSignerTransaction(
+      prepareBatchSignerInput(objectBatch, wallet),
+      wallet,
+      sign
+    );
+    const expected = await signPreparedBatchSignerTransaction(
+      prepareBatchSignerInput(numericBatch, wallet),
+      wallet,
+      sign
+    );
+    expect(signed.tx_blob).toBe(expected.tx_blob);
   });
 
   it('preserves a valid zero Sequence with TicketSequence in the signing preimage', () => {

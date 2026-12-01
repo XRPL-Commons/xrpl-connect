@@ -760,17 +760,25 @@ export class PrivySession {
     } catch (error) {
       // Whatever failed may be what the verification covers; check again next time.
       this.verifiedSigner = undefined;
+      // A still-pending challenge ends with this operation: as a timeout only
+      // when the operation timed out, otherwise as a cancellation.
       const reason =
-        signal.aborted || (error as { reason?: string })?.reason === 'mfa_cancelled'
-          ? 'mfa_cancelled'
-          : 'mfa_timeout';
+        !signal.aborted && isWalletError(error) && error.code === WalletErrorCode.OPERATION_TIMEOUT
+          ? 'mfa_timeout'
+          : 'mfa_cancelled';
       if (mfaInvocation) {
         this.mfaController.abandonInvocation(mfaInvocation, reason);
         // The iframe call outlived its operation and may never settle. Later
         // signatures must not wait on it, so it gets a fresh client instead.
         if (this.signingInvocation?.mfa === mfaInvocation) this.retireStalledSigner();
       }
-      if (!(error as { reason?: unknown })?.reason && mfaReason) {
+      // A disconnect rejects the pending MFA challenge before this operation
+      // sees its own cancellation; the signature failed because the session
+      // ended, not because the user cancelled MFA.
+      if (expectedGeneration !== this.lifecycleGeneration) throw createWalletError.notConnected();
+      // A WalletError (NOT_CONNECTED after a disconnect, a timeout) already
+      // states why the signature failed; only a raw SDK failure takes the MFA reason.
+      if (!isWalletError(error) && !(error as { reason?: unknown })?.reason && mfaReason) {
         const original = error instanceof Error ? error : new Error(String(error));
         const wrapped = new Error(original.message);
         Object.defineProperty(wrapped, 'cause', { value: original, configurable: true });

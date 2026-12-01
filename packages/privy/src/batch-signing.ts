@@ -2,7 +2,7 @@ import * as xrpl from 'xrpl';
 import { encode, hashes, isValidClassicAddress, validate } from 'xrpl';
 import { createWalletError, type SignedTransaction, type Transaction } from 'xrpl-connect/core';
 import type { PrivyWallet } from './session-types';
-import { signEncodedPayload, type SignHash } from './signing';
+import { normalizeTransactionFlags, signEncodedPayload, type SignHash } from './signing';
 
 /** Options for one XLS-56 BatchSigner contribution. */
 export interface PrivyBatchSigningOptions {
@@ -50,21 +50,6 @@ function requireAddress(value: unknown, label: string): string {
     throw new Error(`${label} must be a valid classic XRPL address`);
   }
   return value;
-}
-
-/** The numeric Batch flags, accepting the object form xrpl.js also accepts. */
-function batchFlags(transaction: Transaction, value: unknown): number {
-  if (value === undefined) return 0;
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return requireUInt32(value, 'Batch Flags');
-  }
-  const convertTxFlagsToNumber = (
-    xrpl as unknown as { convertTxFlagsToNumber?: (tx: Transaction) => number }
-  ).convertTxFlagsToNumber;
-  if (typeof convertTxFlagsToNumber !== 'function') {
-    throw new Error('Batch Flags must be a 32-bit unsigned integer');
-  }
-  return requireUInt32(convertTxFlagsToNumber(transaction), 'Batch Flags');
 }
 
 function requireFee(value: unknown): void {
@@ -149,7 +134,6 @@ export function prepareBatchSignerInput(
             throw new Error('Batch Sequence must be 0 when TicketSequence is provided');
           })();
   const sequenceNumber = requireUInt32(sequence, 'Batch Sequence');
-  const flags = batchFlags(transaction, input.Flags);
 
   const rawTransactions = input.RawTransactions;
   if (!Array.isArray(rawTransactions) || rawTransactions.length === 0) {
@@ -213,6 +197,10 @@ export function prepareBatchSignerInput(
         : undefined;
 
   const snapshot = JSON.parse(JSON.stringify(transaction)) as Transaction;
+  // The review, the inner hashes, and the returned blob all use numeric flags.
+  normalizeTransactionFlags(snapshot);
+  const snapshotFlags = (snapshot as unknown as { Flags?: unknown }).Flags;
+  const flags = snapshotFlags === undefined ? 0 : requireUInt32(snapshotFlags, 'Batch Flags');
   // xrpl.js validates the complete Batch shape, including each inner
   // transaction's `tfInnerBatchTxn` and zero fee requirements.
   validate(snapshot);

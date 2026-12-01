@@ -1857,6 +1857,42 @@ describe('PrivySession', () => {
     await session.disconnect();
   });
 
+  it('reports a disconnect during a pending MFA challenge as NOT_CONNECTED', async () => {
+    configureExistingUser();
+    mocks.mfaGenerateAuthenticationOptions.mockResolvedValue({
+      options: { challenge: 'AQI', rp_id: 'localhost', user_verification: 'required' },
+    });
+    mocks.rawSign.mockImplementation(async (_client, sign) => {
+      await sign({ message: 'wallet-api-request' });
+      return { data: { encoding: 'hex', signature: `0x${'ab'.repeat(64)}` } };
+    });
+    const session = makeSession();
+    const prompts: unknown[] = [];
+    session.onAuthPrompt((prompt) => prompts.push(prompt));
+    const wallet = await session.connect('custom', new AbortController().signal);
+    const client = mocks.clients.at(-1) as {
+      mfaPromises: {
+        rootPromise: { current: unknown };
+        on: { mock: { calls: Array<[string, () => void]> } };
+      };
+    };
+    mocks.signWithUserSigner.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          // Privy asks for MFA; rejecting its deferred fails the signer call.
+          const [, emit] = client.mfaPromises.on.mock.calls.at(-1)!;
+          emit();
+          client.mfaPromises.rootPromise.current = { resolve: () => undefined, reject };
+        })
+    );
+
+    const signing = session.signHash(wallet, `0x${'12'.repeat(32)}`, new AbortController().signal);
+    await vi.waitFor(() => expect(prompts.some((prompt) => prompt !== null)).toBe(true));
+    await session.disconnect();
+
+    await expect(signing).rejects.toMatchObject({ code: 'NOT_CONNECTED' });
+  });
+
   it('retires a stalled embedded signer so the next signature gets a fresh client', async () => {
     configureExistingUser();
     mocks.rawSign.mockImplementation(async (_client, sign) => {

@@ -1,4 +1,5 @@
 import { secp256k1 } from '@noble/curves/secp256k1';
+import * as xrpl from 'xrpl';
 import {
   deriveAddress,
   encode,
@@ -39,6 +40,45 @@ export function assertFeeWithinLimit(transaction: Transaction): void {
   }
 }
 
+function flagsToNumber(transaction: Transaction): number {
+  // `convertTxFlagsToNumber` (xrpl 4) returns the number; older releases only
+  // offer the mutating `setTransactionFlagsToNumber`.
+  const helpers = xrpl as unknown as {
+    convertTxFlagsToNumber?: (tx: Transaction) => number;
+    setTransactionFlagsToNumber?: (tx: Transaction) => void;
+  };
+  if (typeof helpers.convertTxFlagsToNumber === 'function') {
+    return helpers.convertTxFlagsToNumber(transaction);
+  }
+  if (typeof helpers.setTransactionFlagsToNumber === 'function') {
+    const copy = { ...transaction };
+    helpers.setTransactionFlagsToNumber(copy);
+    return copy.Flags as number;
+  }
+  throw new Error('Transaction Flags must be a 32-bit unsigned integer');
+}
+
+/**
+ * Express object-form `Flags` (`{ tfAllOrNothing: true }`), which xrpl.js
+ * accepts, as the number the binary codec encodes, in place and for every
+ * Batch inner transaction. `autofill` does this for transactions it prepares;
+ * an already prepared transaction must be normalized before it is reviewed,
+ * hashed, or encoded.
+ */
+export function normalizeTransactionFlags(transaction: Transaction): void {
+  const record = transaction as unknown as Record<string, unknown>;
+  if (typeof record.Flags === 'object' && record.Flags !== null && !Array.isArray(record.Flags)) {
+    record.Flags = flagsToNumber(transaction);
+  }
+  if (transaction.TransactionType !== 'Batch' || !Array.isArray(record.RawTransactions)) return;
+  for (const raw of record.RawTransactions) {
+    const inner = (raw as { RawTransaction?: unknown } | null)?.RawTransaction;
+    if (typeof inner === 'object' && inner !== null) {
+      normalizeTransactionFlags(inner as Transaction);
+    }
+  }
+}
+
 export function validateWallet(wallet: PrivyWallet): void {
   if (!wallet.id || !wallet.userId || !isValidClassicAddress(wallet.address)) {
     throw new Error('Privy did not return an embedded XRPL wallet');
@@ -72,6 +112,7 @@ export function prepareSigningInput(transaction: Transaction, wallet: PrivyWalle
   const tx: Transaction = JSON.parse(JSON.stringify(transaction));
   tx.Account = wallet.address;
   tx.SigningPubKey = wallet.publicKey.toUpperCase();
+  normalizeTransactionFlags(tx);
   validate(tx);
   return tx;
 }
@@ -101,6 +142,7 @@ export function prepareMultisigningInput(
 
   const tx: Transaction = JSON.parse(JSON.stringify(transaction));
   tx.SigningPubKey = '';
+  normalizeTransactionFlags(tx);
   validate(tx);
   return tx;
 }

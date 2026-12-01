@@ -167,6 +167,22 @@ describe('PrivyAdapter', () => {
     await expect(adapter.getAccessToken()).resolves.toBeNull();
   });
 
+  it('reports access token failures as WalletErrors', async () => {
+    const failure = new Error('network down');
+    const adapter = new PrivyAdapter(options);
+    await adapter.connect();
+
+    mocks.getAccessToken.mockRejectedValueOnce(failure);
+    await expect(adapter.getAccessToken()).rejects.toMatchObject({
+      code: WalletErrorCode.UNKNOWN_ERROR,
+      originalError: failure,
+    });
+    const timeout = createWalletError.operationTimeout('Privy access token');
+    mocks.getAccessToken.mockRejectedValueOnce(timeout);
+    await expect(adapter.getAccessToken()).rejects.toBe(timeout);
+    await adapter.disconnect();
+  });
+
   it('reports a redirectUri that is not an absolute URL as a configuration error', () => {
     expect(
       new PrivyAdapter({ ...options, redirectUri: undefined }).getMissingConfiguration()

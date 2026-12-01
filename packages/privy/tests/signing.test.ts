@@ -61,6 +61,30 @@ describe('Privy XRPL serialization', () => {
     );
   });
 
+  it('signs object-form Flags as their numeric value on every signing path', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    // AccountSet tfRequireDestTag (0x00010000) in the object form xrpl.js accepts.
+    const objectFlags = { ...transaction, Flags: { tfRequireDestTag: true } } as Transaction;
+    const numericFlags = { ...transaction, Flags: 0x00010000 } as Transaction;
+
+    const single = await signPreparedTransaction(
+      prepareSigningInput(objectFlags, wallet),
+      wallet,
+      sign
+    );
+    expect(single.tx_json?.Flags).toBe(0x00010000);
+    expect(single.tx_blob).toBe(
+      new Wallet(publicKey, `00${privateKey}`).sign(numericFlags).tx_blob
+    );
+
+    const multisigned = await signPreparedMultisignedTransaction(
+      prepareMultisigningInput({ ...objectFlags, SigningPubKey: '' } as Transaction, wallet),
+      wallet,
+      sign
+    );
+    expect(decode(multisigned.tx_blob!).Flags).toBe(0x00010000);
+  });
+
   it('canonicalizes high-S compact signatures', async () => {
     vi.stubGlobal('crypto', webcrypto);
     const signed = await signPreparedTransaction(
