@@ -11,7 +11,11 @@ import {
   verifyKeypairSignature,
   xrpToDrops,
 } from 'xrpl';
-import { createWalletError, type SignedTransaction, type Transaction } from 'xrpl-connect/core';
+import {
+  createWalletError,
+  type SignedTransaction,
+  type SubmittableTransaction,
+} from 'xrpl-connect/core';
 import type { PrivyWallet } from './session-types';
 
 export type SignHash = (hash: `0x${string}`) => Promise<string>;
@@ -30,7 +34,7 @@ const RESERVE_COST_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** Apply the autofill fee cap to every fee, including one the application supplied. */
-export function assertFeeWithinLimit(transaction: Transaction): void {
+export function assertFeeWithinLimit(transaction: SubmittableTransaction): void {
   const fee = transaction.Fee;
   if (typeof fee !== 'string' || !/^[0-9]+$/.test(fee)) {
     throw new Error('Transaction Fee must be a whole number of drops');
@@ -40,12 +44,12 @@ export function assertFeeWithinLimit(transaction: Transaction): void {
   }
 }
 
-function flagsToNumber(transaction: Transaction): number {
+function flagsToNumber(transaction: SubmittableTransaction): number {
   // `convertTxFlagsToNumber` (xrpl 4) returns the number; older releases only
   // offer the mutating `setTransactionFlagsToNumber`.
   const helpers = xrpl as unknown as {
-    convertTxFlagsToNumber?: (tx: Transaction) => number;
-    setTransactionFlagsToNumber?: (tx: Transaction) => void;
+    convertTxFlagsToNumber?: (tx: SubmittableTransaction) => number;
+    setTransactionFlagsToNumber?: (tx: SubmittableTransaction) => void;
   };
   if (typeof helpers.convertTxFlagsToNumber === 'function') {
     return helpers.convertTxFlagsToNumber(transaction);
@@ -65,7 +69,7 @@ function flagsToNumber(transaction: Transaction): number {
  * an already prepared transaction must be normalized before it is reviewed,
  * hashed, or encoded.
  */
-export function normalizeTransactionFlags(transaction: Transaction): void {
+export function normalizeTransactionFlags(transaction: SubmittableTransaction): void {
   const record = transaction as unknown as Record<string, unknown>;
   if (typeof record.Flags === 'object' && record.Flags !== null && !Array.isArray(record.Flags)) {
     record.Flags = flagsToNumber(transaction);
@@ -74,7 +78,7 @@ export function normalizeTransactionFlags(transaction: Transaction): void {
   for (const raw of record.RawTransactions) {
     const inner = (raw as { RawTransaction?: unknown } | null)?.RawTransaction;
     if (typeof inner === 'object' && inner !== null) {
-      normalizeTransactionFlags(inner as Transaction);
+      normalizeTransactionFlags(inner as SubmittableTransaction);
     }
   }
 }
@@ -93,7 +97,10 @@ export function validateWallet(wallet: PrivyWallet): void {
 }
 
 /** Snapshot the request before any asynchronous wallet or network operation. */
-export function prepareSigningInput(transaction: Transaction, wallet: PrivyWallet): Transaction {
+export function prepareSigningInput(
+  transaction: SubmittableTransaction,
+  wallet: PrivyWallet
+): SubmittableTransaction {
   if (transaction.TxnSignature !== undefined || transaction.Signers !== undefined) {
     throw new Error('Signing input must not contain signatures');
   }
@@ -109,7 +116,7 @@ export function prepareSigningInput(transaction: Transaction, wallet: PrivyWalle
   ) {
     throw new Error('Transaction SigningPubKey must match the connected Privy wallet');
   }
-  const tx: Transaction = JSON.parse(JSON.stringify(transaction));
+  const tx: SubmittableTransaction = JSON.parse(JSON.stringify(transaction));
   tx.Account = wallet.address;
   tx.SigningPubKey = wallet.publicKey.toUpperCase();
   normalizeTransactionFlags(tx);
@@ -126,9 +133,9 @@ export function prepareSigningInput(transaction: Transaction, wallet: PrivyWalle
  * contribution.
  */
 export function prepareMultisigningInput(
-  transaction: Transaction,
+  transaction: SubmittableTransaction,
   _wallet: PrivyWallet
-): Transaction {
+): SubmittableTransaction {
   if (transaction.TxnSignature !== undefined || transaction.Signers !== undefined) {
     throw new Error('Multisigning input must not contain signatures');
   }
@@ -140,14 +147,14 @@ export function prepareMultisigningInput(
   }
   assertPreparedTransaction(transaction, 'Multisigning');
 
-  const tx: Transaction = JSON.parse(JSON.stringify(transaction));
+  const tx: SubmittableTransaction = JSON.parse(JSON.stringify(transaction));
   tx.SigningPubKey = '';
   normalizeTransactionFlags(tx);
   validate(tx);
   return tx;
 }
 
-function assertPreparedTransaction(transaction: Transaction, label: string): void {
+function assertPreparedTransaction(transaction: SubmittableTransaction, label: string): void {
   if (typeof transaction.Fee !== 'string' || !/^[0-9]+$/.test(transaction.Fee)) {
     throw new Error(`${label} requires a prepared transaction with Fee and Sequence`);
   }
@@ -195,7 +202,7 @@ export async function signEncodedPayload(
 }
 
 function contributionResult(
-  tx_json: Transaction,
+  tx_json: SubmittableTransaction,
   signature: string,
   wallet: PrivyWallet
 ): SignedTransaction {
@@ -213,7 +220,7 @@ function contributionResult(
 
 /** Sign a prepared ordinary XRPL multisign preimage and return one contribution. */
 export async function signPreparedMultisignedTransaction(
-  transaction: Transaction,
+  transaction: SubmittableTransaction,
   wallet: PrivyWallet,
   signHash: SignHash
 ): Promise<SignedTransaction> {
@@ -231,18 +238,18 @@ export async function signPreparedMultisignedTransaction(
         },
       },
     ],
-  } as Transaction;
+  } as SubmittableTransaction;
   return contributionResult(tx_json, signature, wallet);
 }
 
 export async function signPreparedTransaction(
-  transaction: Transaction,
+  transaction: SubmittableTransaction,
   wallet: PrivyWallet,
   signHash: SignHash
 ): Promise<SignedTransaction> {
   const signingBytes = encodeForSigning(transaction);
   const signature = await signEncodedPayload(signingBytes, wallet, signHash);
-  const tx_json = { ...transaction, TxnSignature: signature } as Transaction;
+  const tx_json = { ...transaction, TxnSignature: signature } as SubmittableTransaction;
   const tx_blob = encode(tx_json);
   return {
     hash: hashes.hashSignedTx(tx_blob),

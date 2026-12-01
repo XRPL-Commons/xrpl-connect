@@ -1,6 +1,10 @@
 import * as xrpl from 'xrpl';
 import { encode, hashes, isValidClassicAddress, validate } from 'xrpl';
-import { createWalletError, type SignedTransaction, type Transaction } from 'xrpl-connect/core';
+import {
+  createWalletError,
+  type SignedTransaction,
+  type SubmittableTransaction,
+} from 'xrpl-connect/core';
 import type { PrivyWallet } from './session-types';
 import { normalizeTransactionFlags, signEncodedPayload, type SignHash } from './signing';
 
@@ -18,7 +22,7 @@ export interface PrivyBatchSigningOptions {
 
 /** Prepared Batch contribution data kept separate from the review result. */
 export interface PreparedBatchSigner {
-  readonly transaction: Transaction;
+  readonly transaction: SubmittableTransaction;
   readonly batchAccount: string;
   readonly signerAccount?: string;
   readonly signingBytes: string;
@@ -61,7 +65,7 @@ function requireFee(value: unknown): void {
 }
 
 function encodeBatchSigningPayload(
-  transaction: Transaction,
+  transaction: SubmittableTransaction,
   batchAccount: string,
   signerAccount: string | undefined,
   flags: number,
@@ -104,7 +108,7 @@ function encodeBatchSigningPayload(
 
 /** Validate and snapshot a prepared XLS-56 Batch before any asynchronous work. */
 export function prepareBatchSignerInput(
-  transaction: Transaction,
+  transaction: SubmittableTransaction,
   wallet: PrivyWallet,
   options: PrivyBatchSigningOptions = {}
 ): PreparedBatchSigner {
@@ -196,7 +200,7 @@ export function prepareBatchSignerInput(
         ? requireAddress(signerOption, 'Batch multisign Account')
         : undefined;
 
-  const snapshot = JSON.parse(JSON.stringify(transaction)) as Transaction;
+  const snapshot = JSON.parse(JSON.stringify(transaction)) as SubmittableTransaction;
   // The review, the inner hashes, and the returned blob all use numeric flags.
   normalizeTransactionFlags(snapshot);
   const snapshotFlags = (snapshot as unknown as { Flags?: unknown }).Flags;
@@ -231,7 +235,7 @@ export function prepareBatchSignerInput(
  * BatchSigner contribution; a single contribution from `signBatch` is not
  * enough to submit.
  */
-export function assertBatchSubmissionReady(transaction: Transaction): void {
+export function assertBatchSubmissionReady(transaction: SubmittableTransaction): void {
   const input = asRecord(transaction, 'Batch submission');
   if (input.TransactionType !== 'Batch') return;
 
@@ -345,7 +349,7 @@ export async function signPreparedBatchSignerTransaction(
   const tx_json = {
     ...prepared.transaction,
     BatchSigners: [{ BatchSigner: batchSigner }],
-  } as Transaction;
+  } as SubmittableTransaction;
   return {
     hash: '',
     tx_blob: encode(tx_json),

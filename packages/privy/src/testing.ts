@@ -3,7 +3,7 @@ import { deriveAddress } from 'xrpl';
 import {
   createWalletError,
   type SignedTransaction,
-  type Transaction,
+  type SubmittableTransaction,
   type WalletAuthPrompt,
 } from 'xrpl-connect/core';
 import { PrivyWalletAdapter, type PrivyTransactionReviewOption } from './privy-adapter';
@@ -36,7 +36,7 @@ export class MockPrivyAdapter extends PrivyWalletAdapter {
     return true;
   }
 
-  override async sign(transaction: Transaction): Promise<SignedTransaction> {
+  override async sign(transaction: SubmittableTransaction): Promise<SignedTransaction> {
     if (transaction.Fee === undefined || transaction.Sequence === undefined) {
       throw createWalletError.unsupportedMethod('Supply Fee and Sequence to sign offline');
     }

@@ -1,4 +1,4 @@
-import { WalletManager, type Transaction } from '@xrpl-connect/core';
+import { WalletManager, type SubmittableTransaction } from '@xrpl-connect/core';
 import { MockPrivyAdapter } from '../../../privy/src/testing';
 import '../../src/register';
 
@@ -10,7 +10,7 @@ const ISSUER = 'rU74NBjYiU8pyrSd57Mo62K75hAFPspaLb';
 
 type Outcome =
   | { status: 'pending' }
-  | { status: 'signed'; transaction: Transaction | undefined }
+  | { status: 'signed'; transaction: SubmittableTransaction | undefined }
   | { status: 'error'; code: string };
 
 let signatureCount = 0;
@@ -26,7 +26,7 @@ const manager = new WalletManager({ adapters: [privy], network: 'testnet', autoC
 const connector = document.querySelector('xrpl-wallet-connector')!;
 connector.setWalletManager(manager);
 
-function track(signing: Promise<{ tx_json?: Transaction }>): number {
+function track(signing: Promise<{ tx_json?: SubmittableTransaction }>): number {
   const index = outcomes.push({ status: 'pending' }) - 1;
   signing.then(
     (signed) => {

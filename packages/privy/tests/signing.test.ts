@@ -10,7 +10,7 @@ import {
   encodeForSigning,
   verifyKeypairSignature,
 } from 'xrpl';
-import type { Transaction } from 'xrpl-connect';
+import type { SubmittableTransaction } from 'xrpl-connect';
 import {
   prepareMultisigningInput,
   prepareSigningInput,
@@ -31,7 +31,7 @@ const wallet = {
   publicKey,
   address: deriveAddress(publicKey),
 };
-const transaction: Transaction = {
+const transaction: SubmittableTransaction = {
   TransactionType: 'AccountSet',
   Account: wallet.address,
   Fee: '12',
@@ -64,8 +64,11 @@ describe('Privy XRPL serialization', () => {
   it('signs object-form Flags as their numeric value on every signing path', async () => {
     vi.stubGlobal('crypto', webcrypto);
     // AccountSet tfRequireDestTag (0x00010000) in the object form xrpl.js accepts.
-    const objectFlags = { ...transaction, Flags: { tfRequireDestTag: true } } as Transaction;
-    const numericFlags = { ...transaction, Flags: 0x00010000 } as Transaction;
+    const objectFlags = {
+      ...transaction,
+      Flags: { tfRequireDestTag: true },
+    } as SubmittableTransaction;
+    const numericFlags = { ...transaction, Flags: 0x00010000 } as SubmittableTransaction;
 
     const single = await signPreparedTransaction(
       prepareSigningInput(objectFlags, wallet),
@@ -78,7 +81,10 @@ describe('Privy XRPL serialization', () => {
     );
 
     const multisigned = await signPreparedMultisignedTransaction(
-      prepareMultisigningInput({ ...objectFlags, SigningPubKey: '' } as Transaction, wallet),
+      prepareMultisigningInput(
+        { ...objectFlags, SigningPubKey: '' } as SubmittableTransaction,
+        wallet
+      ),
       wallet,
       sign
     );
@@ -154,7 +160,7 @@ describe('Privy XRPL serialization', () => {
       ...transaction,
       Account: Wallet.generate().classicAddress,
       SigningPubKey: '',
-    } as Transaction;
+    } as SubmittableTransaction;
     const input = prepareMultisigningInput(source, wallet);
     const signed = await signPreparedMultisignedTransaction(input, wallet, sign);
     const decoded = decode(signed.tx_blob!);

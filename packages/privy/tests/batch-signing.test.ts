@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { webcrypto } from 'node:crypto';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { decode, deriveAddress, encodeForSigningBatch, hashes, verifyKeypairSignature } from 'xrpl';
-import type { Transaction } from 'xrpl-connect';
+import type { SubmittableTransaction } from 'xrpl-connect';
 import { prepareBatchSignerInput, signPreparedBatchSignerTransaction } from '../src/batch-signing';
 
 const privateKey = '1'.padStart(64, '0');
@@ -37,14 +37,14 @@ const innerTransaction = {
   Flags: 0x40000000,
   SigningPubKey: '',
 };
-const batch: Transaction = {
+const batch: SubmittableTransaction = {
   TransactionType: 'Batch',
   Account: outerAccount,
   Fee: '12',
   Sequence: 7,
   Flags: 0,
   RawTransactions: [{ RawTransaction: innerTransaction }],
-} as Transaction;
+} as SubmittableTransaction;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -98,7 +98,7 @@ describe('Privy XLS-56 BatchSigner serialization', () => {
             },
           },
         ],
-      } as Transaction,
+      } as SubmittableTransaction,
       wallet,
       { batchAccount: otherBatchAccount, multisign: true }
     );
@@ -110,8 +110,11 @@ describe('Privy XLS-56 BatchSigner serialization', () => {
       flags: batch.Flags,
       txIDs: [
         hashes.hashSignedTx(
-          (prepared.transaction as never as { RawTransactions: [{ RawTransaction: Transaction }] })
-            .RawTransactions[0].RawTransaction
+          (
+            prepared.transaction as never as {
+              RawTransactions: [{ RawTransaction: SubmittableTransaction }];
+            }
+          ).RawTransactions[0].RawTransaction
         ),
       ],
       batchAccount: otherBatchAccount,
@@ -152,12 +155,15 @@ describe('Privy XLS-56 BatchSigner serialization', () => {
         {
           ...batch,
           RawTransactions: [{ RawTransaction: { ...innerTransaction, TxnSignature: '01' } }],
-        } as Transaction,
+        } as SubmittableTransaction,
         wallet
       )
     ).toThrow('must not contain signatures');
     expect(() =>
-      prepareBatchSignerInput({ ...batch, Sequence: 1, TicketSequence: 2 } as Transaction, wallet)
+      prepareBatchSignerInput(
+        { ...batch, Sequence: 1, TicketSequence: 2 } as SubmittableTransaction,
+        wallet
+      )
     ).toThrow('Sequence must be 0 when TicketSequence is provided');
     expect(() => prepareBatchSignerInput(batch, wallet, { batchAccount: null } as never)).toThrow(
       'BatchSigner Account'
@@ -175,7 +181,7 @@ describe('Privy XLS-56 BatchSigner serialization', () => {
         { RawTransaction: innerTransaction },
         { RawTransaction: { ...innerTransaction, Account: outerAccount, Sequence: 2 } },
       ],
-    } as Transaction;
+    } as SubmittableTransaction;
     expect(() => prepareBatchSignerInput(ownBatch, wallet)).toThrow(
       'The outer Batch Account signs the Batch itself'
     );
@@ -184,7 +190,7 @@ describe('Privy XLS-56 BatchSigner serialization', () => {
   it('accepts Batch Flags in the object form xrpl.js accepts', () => {
     const numeric = prepareBatchSignerInput({ ...batch, Flags: 0x00010000 }, wallet);
     const object = prepareBatchSignerInput(
-      { ...batch, Flags: { tfAllOrNothing: true } } as Transaction,
+      { ...batch, Flags: { tfAllOrNothing: true } } as SubmittableTransaction,
       wallet
     );
     expect(object.signingBytes).toBe(numeric.signingBytes);
@@ -202,8 +208,8 @@ describe('Privy XLS-56 BatchSigner serialization', () => {
       RawTransactions: [
         { RawTransaction: { ...innerTransaction, Flags: { tfInnerBatchTxn: true } } },
       ],
-    } as Transaction;
-    const numericBatch = { ...batch, Flags: 0x00010000 } as Transaction;
+    } as SubmittableTransaction;
+    const numericBatch = { ...batch, Flags: 0x00010000 } as SubmittableTransaction;
 
     const signed = await signPreparedBatchSignerTransaction(
       prepareBatchSignerInput(objectBatch, wallet),
@@ -223,7 +229,7 @@ describe('Privy XLS-56 BatchSigner serialization', () => {
       ...batch,
       Sequence: 0,
       TicketSequence: 19,
-    } as Transaction;
+    } as SubmittableTransaction;
     const prepared = prepareBatchSignerInput(ticketBatch, wallet);
     expect(prepared.transaction).toMatchObject({ Sequence: 0, TicketSequence: 19 });
   });

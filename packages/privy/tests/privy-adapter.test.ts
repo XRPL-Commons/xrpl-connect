@@ -16,7 +16,7 @@ import {
   MemoryStorageAdapter,
   WalletErrorCode,
   WalletManager,
-  type Transaction,
+  type SubmittableTransaction,
   type WalletAuthPrompt,
 } from 'xrpl-connect';
 import {
@@ -86,7 +86,7 @@ const reviewedOptions: PrivyAdapterOptions = {
 // Lifecycle and signing-mechanics tests sign headlessly; the transaction
 // review, which is on by default, has its own tests below.
 const options: PrivyAdapterOptions = { ...reviewedOptions, transactionReview: 'none' };
-const transaction: Transaction = {
+const transaction: SubmittableTransaction = {
   TransactionType: 'AccountSet',
   Account: wallet.address,
   Fee: '12',
@@ -100,7 +100,7 @@ const otherAddress = deriveAddress(
   ).join('')
 );
 
-const batchTransaction: Transaction = {
+const batchTransaction: SubmittableTransaction = {
   TransactionType: 'Batch',
   Account: wallet.address,
   Fee: '12',
@@ -118,10 +118,10 @@ const batchTransaction: Transaction = {
       },
     },
   ],
-} as Transaction;
+} as SubmittableTransaction;
 // A Batch the wallet contributes to as an inner account: another account owns
 // and signs the outer Batch.
-const contributionBatch = { ...batchTransaction, Account: otherAddress } as Transaction;
+const contributionBatch = { ...batchTransaction, Account: otherAddress } as SubmittableTransaction;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -440,7 +440,7 @@ describe('PrivyAdapter', () => {
     const adapter = new PrivyAdapter(options);
     await adapter.connect();
     const { LastLedgerSequence: _lastLedgerSequence, ...unbounded } = transaction;
-    const result = await adapter.signAndSubmit(unbounded as Transaction);
+    const result = await adapter.signAndSubmit(unbounded as SubmittableTransaction);
     expect(result.tx_json?.LastLedgerSequence).toBe(100);
     expect(mocks.autofill).toHaveBeenCalledTimes(1);
     await adapter.disconnect();
@@ -588,7 +588,7 @@ describe('PrivyAdapter transaction review', () => {
       v.toString(16).padStart(2, '0')
     ).join('')
   );
-  const payment: Transaction = {
+  const payment: SubmittableTransaction = {
     TransactionType: 'Payment',
     Account: wallet.address,
     Destination: destination,
@@ -664,7 +664,7 @@ describe('PrivyAdapter transaction review', () => {
       ...payment,
       Account: otherAddress,
       SigningPubKey: '',
-    } as Transaction;
+    } as SubmittableTransaction;
     const signing = manager.sign(multisigned);
     const prompt = await nextReview(1);
 
@@ -774,7 +774,7 @@ describe('PrivyAdapter transaction review', () => {
           },
         },
       ],
-    } as Transaction;
+    } as SubmittableTransaction;
     const second = adapter.signBatch(foreignBatch, {
       batchAccount: otherAddress,
       multisign: true,
@@ -828,7 +828,7 @@ describe('PrivyAdapter transaction review', () => {
           },
         },
       ],
-    } as Transaction;
+    } as SubmittableTransaction;
 
     await expect(adapter.signAndSubmit(partial)).rejects.toMatchObject({
       code: WalletErrorCode.UNSUPPORTED_METHOD,
@@ -859,7 +859,7 @@ describe('PrivyAdapter transaction review', () => {
           },
         },
       ],
-    } as Transaction;
+    } as SubmittableTransaction;
 
     await expect(adapter.signAndSubmit(complete)).resolves.toMatchObject({
       hash: 'validated-hash',
@@ -872,7 +872,7 @@ describe('PrivyAdapter transaction review', () => {
     const adapter = await connected();
     const { nextReview } = watchPrompts(adapter);
     const { Fee: _fee, Sequence: _sequence, LastLedgerSequence: _bound, ...partial } = payment;
-    const submitting = adapter.signAndSubmit(partial as Transaction);
+    const submitting = adapter.signAndSubmit(partial as SubmittableTransaction);
 
     const prompt = await nextReview(1);
     expect(prompt.review?.action).toBe('signAndSubmit');
@@ -1006,7 +1006,7 @@ describe('PrivyAdapter transaction review', () => {
   it('reviews concurrent requests one at a time and never applies a stale answer', async () => {
     const adapter = await connected();
     const { prompts, nextReview } = watchPrompts(adapter);
-    const larger: Transaction = { ...payment, Amount: '25000000', Sequence: 8 };
+    const larger: SubmittableTransaction = { ...payment, Amount: '25000000', Sequence: 8 };
     const first = adapter.sign(payment);
     const second = adapter.sign(larger);
     const secondRejected = expect(second).rejects.toMatchObject({

@@ -715,6 +715,18 @@ try {
       `${entry} contains a bundled dependency's AMD fallback`
     );
   }
+  // Consumer bundlers such as Turbopack resolve the dependencies of AMD fallbacks left in
+  // bundled UMD modules (crypto-js `define(["./core"], ...)`). Only the UMD wrapper may use AMD.
+  for (const entry of readdirSync(installedUmbrellaFolder).filter((file) => /\.m?js$/.test(file))) {
+    const amdChecks = readFileSync(path.join(installedUmbrellaFolder, entry), 'utf-8').match(
+      /\bdefine\.amd\b/g
+    );
+    assert.equal(
+      amdChecks?.length ?? 0,
+      entry === 'xrpl-connect.umd.js' ? 1 : 0,
+      `${entry} contains a bundled dependency's AMD fallback`
+    );
+  }
 
   assert.throws(
     () =>
