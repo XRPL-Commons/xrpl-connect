@@ -318,6 +318,10 @@ async function abandonLogin(
   return () => completeLogin();
 }
 
+// Tests that let a request stall still run every other Privy request (client
+// setup, iframe load) under this budget, so it must leave room for a loaded CI runner.
+const STALLED_REQUEST_TIMEOUT_MS = 500;
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.clients.length = 0;
@@ -1832,7 +1836,10 @@ describe('PrivySession', () => {
           lateSign = () => sign({ message: 'expired' });
         })
     );
-    const session = new PrivySession({ ...options(), requestTimeoutMs: 25 });
+    const session = new PrivySession({
+      ...options(),
+      requestTimeoutMs: STALLED_REQUEST_TIMEOUT_MS,
+    });
     const wallet = await session.connect('custom', new AbortController().signal);
     const hash = `0x${'12'.repeat(32)}` as const;
     const first = session.signHash(wallet, hash, new AbortController().signal);
@@ -1863,7 +1870,11 @@ describe('PrivySession', () => {
           release = resolve;
         })
     );
-    const session = new PrivySession({ ...options(), requestTimeoutMs: 30, teardownTimeoutMs: 10 });
+    const session = new PrivySession({
+      ...options(),
+      requestTimeoutMs: STALLED_REQUEST_TIMEOUT_MS,
+      teardownTimeoutMs: 10,
+    });
     const signal = new AbortController().signal;
     const hash = `0x${'12'.repeat(32)}` as const;
     const wallet = await session.connect('custom', signal);
@@ -1983,7 +1994,11 @@ describe('PrivySession', () => {
       return { data: { encoding: 'hex', signature: `0x${'ab'.repeat(64)}` } };
     });
     mocks.signWithUserSigner.mockImplementationOnce(() => new Promise<void>(() => undefined));
-    const session = new PrivySession({ ...options(), requestTimeoutMs: 30, teardownTimeoutMs: 10 });
+    const session = new PrivySession({
+      ...options(),
+      requestTimeoutMs: STALLED_REQUEST_TIMEOUT_MS,
+      teardownTimeoutMs: 10,
+    });
     const signal = new AbortController().signal;
     const wallet = await session.connect('custom', signal);
     await expect(session.signHash(wallet, `0x${'12'.repeat(32)}`, signal)).rejects.toMatchObject({
