@@ -96,8 +96,38 @@ describe('XyraAdapter.connect', () => {
     expect(account.network.id).toBe('testnet');
   });
 
+  it('connects to devnet with the canonical Xyra network name', async () => {
+    mockSdk.connect.mockResolvedValue({
+      address: 'rXyraUser',
+      publicKey: 'PK',
+      network: 'xrpl-devnet',
+    });
+
+    const account = await new XyraAdapter().connect({ network: 'devnet' });
+
+    expect(mockSdk.connect).toHaveBeenCalledWith({ network: 'xrpl-devnet' });
+    expect(account.network.id).toBe('devnet');
+  });
+
+  it('treats an empty response from the Reject button as a rejection', async () => {
+    mockSdk.connect.mockResolvedValue({ address: '', publicKey: '', network: 'xrpl-testnet' });
+
+    const adapter = new XyraAdapter();
+    await expect(adapter.connect({ network: 'testnet' })).rejects.toMatchObject({
+      code: WalletErrorCode.CONNECTION_REJECTED,
+    });
+    await expect(adapter.getAccount()).resolves.toBeNull();
+  });
+
+  it('maps SDK error codes regardless of the message text', async () => {
+    mockSdk.connect.mockRejectedValue(Object.assign(new Error('nope'), { code: 'POPUP_CLOSED' }));
+
+    await expect(new XyraAdapter().connect()).rejects.toMatchObject({
+      code: WalletErrorCode.CONNECTION_REJECTED,
+    });
+  });
+
   it.each([
-    ['devnet', 'devnet'],
     ['custom', { id: 'custom', name: 'Custom', wss: 'wss://custom.example.com' }],
     ['prototype key', { id: 'toString', name: 'Custom', wss: 'wss://custom.example.com' }],
   ])('rejects unsupported explicit network (%s) before opening the SDK', async (_name, network) => {
@@ -219,6 +249,74 @@ describe('XyraAdapter.sign', () => {
     expect(mockSdk.sign).toHaveBeenCalledWith(expect.objectContaining({ network: 'xrpl-mainnet' }));
   });
 
+  it('signs on devnet with the network the wallet connected on', async () => {
+    mockSdk.connect.mockResolvedValue({
+      address: 'rXyraUser',
+      publicKey: 'PK',
+      network: 'xrpl-devnet',
+    });
+    const adapter = new XyraAdapter();
+    await adapter.connect({ network: 'devnet' });
+    mockSdk.signAndSubmit.mockResolvedValue({ tx_blob: 'BLOB', hash: 'HASH', submitted: true });
+
+    await expect(adapter.signAndSubmit({ TransactionType: 'Payment' } as never)).resolves.toEqual({
+      hash: 'HASH',
+    });
+    expect(mockSdk.signAndSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ network: 'xrpl-devnet' })
+    );
+  });
+
+  it('treats an empty response from the Reject button as a rejection', async () => {
+    const adapter = await connected();
+    const rejected = { tx_blob: '', hash: '', submitted: false };
+    mockSdk.sign.mockResolvedValue(rejected);
+    mockSdk.signAndSubmit.mockResolvedValue(rejected);
+
+    await expect(adapter.sign({ TransactionType: 'Payment' } as never)).rejects.toMatchObject({
+      code: WalletErrorCode.SIGN_REJECTED,
+    });
+    await expect(
+      adapter.signAndSubmit({ TransactionType: 'Payment' } as never)
+    ).rejects.toMatchObject({ code: WalletErrorCode.SIGN_REJECTED });
+  });
+
+  it('returns a Batch inner co-signature instead of an empty signed transaction', async () => {
+    const adapter = await connected();
+    const batch = { TransactionType: 'Batch', BatchSigners: [{ BatchSigner: {} }] };
+    const signedBatchTx = btoa(JSON.stringify(batch));
+    mockSdk.sign.mockResolvedValue({
+      tx_blob: '',
+      hash: '',
+      submitted: false,
+      role: 'batchSigner',
+      signedBatchTx,
+    });
+
+    await expect(adapter.sign({ TransactionType: 'Batch' } as never)).resolves.toEqual({
+      hash: '',
+      role: 'batchSigner',
+      signedBatchTx,
+      signerAddress: 'rXyraUser',
+      tx_json: batch,
+    });
+  });
+
+  it('fails signAndSubmit when the wallet only co-signed a Batch', async () => {
+    const adapter = await connected();
+    mockSdk.signAndSubmit.mockResolvedValue({
+      tx_blob: '',
+      hash: '',
+      submitted: false,
+      role: 'batchSigner',
+      signedBatchTx: 'e30=',
+    });
+
+    await expect(
+      adapter.signAndSubmit({ TransactionType: 'Batch' } as never)
+    ).rejects.toMatchObject({ code: WalletErrorCode.SIGN_FAILED });
+  });
+
   it('maps a closed-popup error to sign-rejected', async () => {
     const adapter = await connected();
     mockSdk.sign.mockRejectedValue(new Error('Popup closed by user'));
@@ -271,6 +369,20 @@ describe('XyraAdapter.signMessage', () => {
     await expect(adapter.signMessage('hello')).rejects.toMatchObject({
       code: WalletErrorCode.SIGN_FAILED,
       message: 'Signer mismatch. Expected "rConnected" but the wallet signed with "rSigner".',
+    });
+  });
+
+  it('treats an empty signature from the Reject button as a rejection', async () => {
+    const adapter = await connected();
+    mockSdk.signMessage.mockResolvedValue({
+      address: 'rConnected',
+      message: 'hello',
+      signature: '',
+      publicKey: '',
+    });
+
+    await expect(adapter.signMessage('hello')).rejects.toMatchObject({
+      code: WalletErrorCode.SIGN_REJECTED,
     });
   });
 
