@@ -14,7 +14,6 @@
     "xrpl": "^4.4.3"
   },
   "devDependencies": {
-    "vite": "catalog:",
-    "vite-plugin-node-polyfills": "^0.24.0"
+    "vite": "catalog:"
   }
 }

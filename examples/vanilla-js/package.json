@@ -26,7 +26,6 @@
   },
   "devDependencies": {
     "buffer": "^6.0.3",
-    "vite": "catalog:",
-    "vite-plugin-node-polyfills": "^0.24.0"
+    "vite": "catalog:"
   }
 }

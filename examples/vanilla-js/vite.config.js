@@ -1,19 +1,6 @@
 import { defineConfig } from 'vite-plus';
-import { nodePolyfills } from 'vite-plugin-node-polyfills';
 
 export default defineConfig({
-  plugins: [
-    nodePolyfills({
-      // Enable polyfills for Buffer and other Node.js globals
-      globals: {
-        Buffer: true,
-        global: true,
-        process: true,
-      },
-      // Enable polyfills for specific Node.js modules
-      protocolImports: true,
-    }),
-  ],
   server: {
     host: '127.0.0.1',
     port: 5170,
