@@ -26,7 +26,7 @@ overrides:
   form-data@>=4.0.0 <4.0.6: '>=4.0.6 <5'
   linkify-it@>=5.0.0 <5.0.2: '>=5.0.2 <6'
   markdown-it@>=14.0.0 <14.3.3: '>=14.3.3 <15'
-  minimatch@>=10.0.0 <11.0.1: ^11.0.1
+  minimatch@>=10.0.0 <11.0.8: ^11.0.8
   nanoid@>=3.0.0 <3.3.18: '>=3.3.18 <4'
   pbkdf2@>=3.0.0 <3.1.7: '>=3.1.7 <4'
   postcss@>=8.0.0 <8.5.23: '>=8.5.23 <9'
@@ -42,16 +42,16 @@ overrides:
   js-yaml@>=4.0.0 <4.1.1: '>=4.1.1'
   lodash@>=4.0.0 <4.18.0: '>=4.18.0 <5'
   mdast-util-to-hast@>=13.0.0 <13.2.1: '>=13.2.1'
-  node-forge@>=1.0.0 <1.4.3: '>=1.4.3 <2'
+  node-forge@>=1.0.0 <1.4.4: '>=1.4.4 <2'
   vite@>=5.2.6 <=5.4.20: '>=5.4.21'
   vite@>=7.1.0 <=7.1.10: '>=7.1.11'
-  ws@>=7.0.0 <7.5.11: '>=7.5.11 <8'
-  ws@>=8.0.0 <8.21.0: '>=8.21.0 <9'
+  '@walletconnect/jsonrpc-ws-connection>ws@^7': ^7.5.14
+  ws@>=8.0.0 <8.23.0: ^8.23.0
   gray-matter>js-yaml: ^3.15.2
   vite: 'catalog:'
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@1.5.0
-  vite-plus: 1.5.0
+  vite: npm:@voidzero-dev/vite-plus-core@1.5.1
+  vite-plus: 1.5.1
 peerDependencyRules:
   allowAny:
     - vite
