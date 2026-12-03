@@ -242,6 +242,7 @@ export class XyraAdapter implements WalletAdapter {
     }
 
     try {
+      const expectedAddress = this.currentAccount.address;
       const network = this.currentXyraNetwork;
 
       logger.debug('Signing transaction', {
@@ -258,9 +259,9 @@ export class XyraAdapter implements WalletAdapter {
       // A Batch (XLS-56) the connected account co-signs as an inner signer has
       // no blob or hash yet: the wallet returns the Batch with its
       // `BatchSigners` entry added, for the outer account to assemble.
-      if (response.role === 'batchSigner' && response.signedBatchTx) {
+      if (response.role === 'batchSigner') {
         logger.debug('Batch co-signed as an inner signer');
-        return this.batchSignerResult(response.signedBatchTx);
+        return this.batchSignerResult(transaction, response.signedBatchTx, expectedAddress);
       }
 
       // The wallet's Reject button answers with an empty response.
@@ -487,27 +488,33 @@ export class XyraAdapter implements WalletAdapter {
     }
   }
 
-  /**
-   * Build the result for a Batch co-signed as an inner signer. `signedBatchTx`
-   * is base64-encoded JSON of the Batch with this account's `BatchSigners`
-   * entry appended; it is returned as-is and, when it decodes, as `tx_json`.
-   */
-  private batchSignerResult(signedBatchTx: string): SignedTransaction {
-    const result: SignedTransaction = {
-      hash: '',
-      role: 'batchSigner',
-      signedBatchTx,
-      signerAddress: this.currentAccount?.address,
-    };
-    try {
-      const decoded: unknown = JSON.parse(atob(signedBatchTx));
-      if (decoded !== null && typeof decoded === 'object') {
-        result.tx_json = decoded as SubmittableTransaction;
-      }
-    } catch {
-      // Leave tx_json unset; the caller still has the wallet's encoded value.
+  private batchSignerResult(
+    transaction: SubmittableTransaction,
+    signedBatchTx: string | undefined,
+    expectedAddress: string
+  ): SignedTransaction {
+    if (transaction.TransactionType !== 'Batch' || !signedBatchTx) {
+      throw createWalletError.signFailed(new Error('Missing Batch co-signature'));
     }
-    return result;
+
+    const batch = JSON.parse(atob(signedBatchTx)) as SubmittableTransaction;
+    if (batch?.TransactionType !== 'Batch' || !Array.isArray(batch.BatchSigners)) {
+      throw createWalletError.signFailed(new Error('Missing BatchSigners'));
+    }
+    const previous = new Set(
+      transaction.BatchSigners?.map(({ BatchSigner }) => BatchSigner.Account)
+    );
+    const added = batch.BatchSigners.filter(
+      ({ BatchSigner }) => !previous.has(BatchSigner.Account)
+    );
+    if (added.length !== 1 || typeof added[0]?.BatchSigner.Account !== 'string') {
+      throw createWalletError.signFailed(new Error('Expected one new Batch signer'));
+    }
+    const signerAddress = added[0].BatchSigner.Account;
+    if (signerAddress !== expectedAddress) {
+      throw createWalletError.signerMismatch(expectedAddress, signerAddress);
+    }
+    return { hash: '', role: 'batchSigner', signedBatchTx, signerAddress, tx_json: batch };
   }
 
   /**

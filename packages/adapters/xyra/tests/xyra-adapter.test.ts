@@ -283,7 +283,10 @@ describe('XyraAdapter.sign', () => {
 
   it('returns a Batch inner co-signature instead of an empty signed transaction', async () => {
     const adapter = await connected();
-    const batch = { TransactionType: 'Batch', BatchSigners: [{ BatchSigner: {} }] };
+    const batch = {
+      TransactionType: 'Batch',
+      BatchSigners: [{ BatchSigner: { Account: 'rXyraUser' } }],
+    };
     const signedBatchTx = btoa(JSON.stringify(batch));
     mockSdk.sign.mockResolvedValue({
       tx_blob: '',
@@ -299,6 +302,27 @@ describe('XyraAdapter.sign', () => {
       signedBatchTx,
       signerAddress: 'rXyraUser',
       tx_json: batch,
+    });
+  });
+
+  it('rejects a different new signer even when the connected account already signed', async () => {
+    const adapter = await connected();
+    const transaction = {
+      TransactionType: 'Batch',
+      BatchSigners: [{ BatchSigner: { Account: 'rXyraUser' } }],
+    };
+    const batch = {
+      ...transaction,
+      BatchSigners: [...transaction.BatchSigners, { BatchSigner: { Account: 'rOther' } }],
+    };
+    mockSdk.sign.mockResolvedValue({
+      role: 'batchSigner',
+      signedBatchTx: btoa(JSON.stringify(batch)),
+    });
+
+    await expect(adapter.sign(transaction as never)).rejects.toMatchObject({
+      code: WalletErrorCode.SIGN_FAILED,
+      message: 'Signer mismatch. Expected "rXyraUser" but the wallet signed with "rOther".',
     });
   });
 
