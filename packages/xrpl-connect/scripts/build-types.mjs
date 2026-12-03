@@ -40,10 +40,8 @@ if (!existsSync(entry)) {
   process.exit(1);
 }
 
-// Crossmark keeps its original file scopes; only its ledger dependency types
-// are flattened. This preserves upstream merged class/namespace declarations.
-const crossmarkTypes = prepareCrossmarkTypes(projectFolder);
-function rollupTypes(mainEntryPointFilePath, outputPath, paths) {
+prepareCrossmarkTypes(projectFolder);
+function rollupTypes(mainEntryPointFilePath, outputPath) {
   const config = ExtractorConfig.prepare({
     configObjectFullPath: path.join(projectFolder, 'api-extractor.json'),
     packageJsonFullPath: path.join(projectFolder, 'package.json'),
@@ -72,7 +70,6 @@ function rollupTypes(mainEntryPointFilePath, outputPath, paths) {
       compiler: {
         overrideTsconfig: {
           extends: path.join(projectFolder, 'tsconfig.json'),
-          compilerOptions: paths ? { paths } : {},
         },
       },
       dtsRollup: {
@@ -96,16 +93,7 @@ function rollupTypes(mainEntryPointFilePath, outputPath, paths) {
   }
 }
 
-try {
-  rollupTypes(entry, path.join(projectFolder, 'dist-publish/index.d.ts'));
-  rollupTypes(
-    crossmarkTypes.transactionEntry,
-    crossmarkTypes.transactionOutput,
-    crossmarkTypes.paths
-  );
-} finally {
-  crossmarkTypes.cleanup();
-}
+rollupTypes(entry, path.join(projectFolder, 'dist-publish/index.d.ts'));
 
 // Enforce the "self-contained types" invariant. api-extractor does NOT warn
 // about external-package imports it leaves in the rollup, so a public

@@ -39,6 +39,11 @@ and `@transia/xrpl@2.7.3-alpha.28`. Their shared ISC license text is preserved i
 <https://github.com/XRPLF/xrpl.js> and <https://github.com/Transia-RnD/xrpl.js>.
 These declarations are bundled independently of the consumer's `xrpl` peer dependency.
 
+The workspace patch for `@crossmarkio/typings@0.0.6` copies the generated
+`types/crossmark/build/src/crossmark/models/common/tx.d.ts` from the published
+`xrpl-connect@1.1.0-rc.0` tarball, with LF line endings. The `publish:build` script
+at tag `v1.1.0-rc.0` generates that file from the ledger versions above.
+
 ## Forge cipher algorithm declaration
 
 The cipher algorithm literal union is generated from `@types/node-forge@1.3.14`, distributed
