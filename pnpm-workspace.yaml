@@ -6,17 +6,19 @@ packages:
   - docs
 
 patchedDependencies:
+  '@crossmarkio/typings@0.0.6': patches/@crossmarkio__typings@0.0.6.patch
   fetch-ponyfill@7.1.0: patches/fetch-ponyfill@7.1.0.patch
 
 onlyBuiltDependencies:
   - bufferutil
   - es5-ext
   - esbuild
-  - tiny-secp256k1
   - utf-8-validate
 
 overrides:
   '@babel/core@>=7.0.0 <7.29.6': '>=7.29.6 <8'
+  '@crossmarkio/typings@0.0.6>@transia/xrpl': '-'
+  '@crossmarkio/typings@0.0.6>xrpl': '-'
   '@tootallnate/once@<2.0.1': '>=2.0.1 <3'
   abitype>zod: ^4.6.6
   baseline-browser-mapping@>=2.0.0 <2.11.0: '>=2.11.0 <3'

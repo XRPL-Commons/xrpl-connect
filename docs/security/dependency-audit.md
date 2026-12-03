@@ -1,10 +1,10 @@
 ---
-description: Results of the workspace dependency audit and the remaining low-severity elliptic advisory.
+description: Dependency audit results for the XRPL Connect workspace and its production dependencies.
 ---
 
 # Dependency security audit
 
-Last verified: 2026-11-16
+Last verified: 2026-12-03
 
 These commands audit the complete workspace dependency graph, including development
 tools, and its production dependencies only:
@@ -16,8 +16,35 @@ pnpm audit --prod
 
 ## Result
 
-Both commands report one low-severity advisory and nothing of moderate or higher
-severity: `elliptic` 6.6.1, [GHSA-848j-6mx2-7j84](#remaining-upstream-dependency).
+Both commands report zero known vulnerabilities. The workspace lockfile addresses
+all six Dependabot alerts open on December 3.
+
+| Dependabot alerts | Package     | Previous version | Resolved version |
+| ----------------- | ----------- | ---------------- | ---------------- |
+| 156, 157          | Vite+       | 1.5.0            | 1.5.1            |
+| 158               | cross-spawn | 7.0.6            | 7.1.2            |
+| 159, 160          | minimatch   | 11.0.5           | 11.0.10          |
+| 8                 | elliptic    | 6.6.1            | Removed          |
+
+The registry audit also identified advisories in `ws`, `node-forge`, and
+`minimatch`. The workspace resolves `ws` to 7.5.14 for WalletConnect and 8.23.1
+for its other consumers. It resolves `node-forge` to 1.4.4.
+
+## Removing elliptic
+
+The advisory for `elliptic` covers every published release through 6.6.1. Two
+independent changes removed it from the workspace. [GHSA-848j-6mx2-7j84](https://github.com/advisories/GHSA-848j-6mx2-7j84)
+
+- Crossmark's public SDK declarations use transaction types from `xrpl@2.14.1`
+  and `@transia/xrpl@2.7.3-alpha.28`. The workspace patch supplies the same
+  self-contained transaction declaration shipped in the published package. The
+  Crossmark typings can now resolve those types without installing either legacy
+  ledger client or its cryptography dependencies.
+- The vanilla examples load their browser Buffer shim before the wallet SDKs.
+  Removing the general-purpose Node polyfill plugin also removes its
+  `crypto-browserify` dependency tree.
+
+## November 2026 audit
 
 The 2026-11-06 dependency update addressed the 59 GitHub Dependabot alerts open at
 the time, across all dependencies:
@@ -29,11 +56,10 @@ the time, across all dependencies:
 | Moderate |                        27 |                        0 |
 | Low      |                        11 |                        1 |
 
-The updated lockfile excludes the vulnerable versions for **58 of 59** of those
-alerts; the remaining one is the `elliptic` advisory. Alerts are not dismissed;
-GitHub reevaluates the dependency graph after the changes reach the default branch.
+That update excluded the affected versions for 58 of 59 alerts. The December
+update subsequently removed the remaining dependency, `elliptic`.
 
-## Dependency changes
+### Dependency changes
 
 - Upgrade the coordinated Vite+ packages to 1.5.0, including Vitest 5.1.0 and
   Tinypool 2.2.0, and Vue to 3.5.45.
@@ -62,28 +88,3 @@ Vite+ now requires Node.js 22.18+, 24.11+, or 26+ for development. Published
 packages retain their Node.js 20.19 support: CI builds the Node 20 consumer lane
 with Node 22, then switches to Node 20 to run the packed-package compatibility
 suite. The other lanes exercise consumers on Node 22 and 24.
-
-## Remaining upstream dependency
-
-[GHSA-848j-6mx2-7j84](https://github.com/advisories/GHSA-848j-6mx2-7j84)
-remains open for `elliptic` 6.6.1. There is no public patched release. Its paths
-include:
-
-- Crossmark's `@crossmarkio/typings` through the legacy `@transia/xrpl` and
-  `xrpl` dependency trees, including `ripple-keypairs` and `tiny-secp256k1`.
-  This is the path `pnpm audit --prod` reports. It exists only inside this
-  workspace: XRPL Connect imports those Crossmark declarations with `import type`
-  and bundles the required declarations into the published `xrpl-connect`
-  package, so consumers do not install Crossmark typings, the legacy XRPL or
-  Transia packages, or `elliptic`, and the shipped bundle does not contain it.
-- The browser build tooling through `vite-plugin-node-polyfills` →
-  `node-stdlib-browser` → `crypto-browserify` → `browserify-sign` → `elliptic`.
-  The `examples/vanilla-js` and `examples/privy-vanilla` Vite configurations use
-  this polyfill plugin (the Privy example enables only its `buffer` polyfill).
-  This dependency graph must not be described as exclusively declarations-only.
-
-Current upstream Crossmark typings and browser crypto polyfills still require
-these dependencies. Forcing newer XRPL, keypair, or secp256k1 major versions would
-break their declared API contracts. Removing the polyfills or Crossmark support
-would change supported functionality. Keep this finding visible until a compatible
-upstream fix or a separately validated replacement is available.

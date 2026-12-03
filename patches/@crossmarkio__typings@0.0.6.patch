@@ -1,0 +1,1301 @@
+diff --git a/build/src/crossmark/models/common/tx.d.ts b/build/src/crossmark/models/common/tx.d.ts
+index 386eb854e1443722bbb64ba5bee5aee4a4a51e75..a28a3b28087e2f2cf697d8412b89e10a328f67d3 100644
+--- a/build/src/crossmark/models/common/tx.d.ts
++++ b/build/src/crossmark/models/common/tx.d.ts
+@@ -1,18 +1,1263 @@
+-import { TxResponse as HookTxResponse, SubmitResponse as HookSubmitResponse, Transaction as HookTransaction, TransactionMetadata as HookTransactionMetadata, TransactionStream as HookTransactionStream } from '@transia/xrpl';
+-import { ResponseOnlyTxInfo as HookResponseOnlyTxInfo } from '@transia/xrpl/dist/npm/models/common';
+-import { TxResponse as MainTxResponse, SubmitResponse as MainSubmitResponse, Transaction as MainTransaction, TransactionMetadata as MainTransactionMetadata, TransactionStream as MainTransactionStream, ResponseOnlyTxInfo as MainResponseOnlyTxInfo } from 'xrpl';
+-export interface SignInTransaction {
+-    TransactionType: 'SignIn';
++declare type Account = string;
++
++declare interface AccountDelete extends BaseTransaction {
++    TransactionType: 'AccountDelete';
++    Destination: Account;
++    DestinationTag?: number;
++}
++
++declare interface AccountDelete_2 extends BaseTransaction_2 {
++    TransactionType: 'AccountDelete';
++    Destination: string;
++    DestinationTag?: number;
++}
++
++declare interface AccountSet extends BaseTransaction {
++    TransactionType: 'AccountSet';
++    Flags?: number | AccountSetFlagsInterface;
++    ClearFlag?: number;
++    Domain?: string;
++    EmailHash?: string;
++    MessageKey?: string;
++    SetFlag?: AccountSetAsfFlags;
++    TransferRate?: number;
++    TickSize?: number;
++    NFTokenMinter?: Account;
++}
++
++declare interface AccountSet_2 extends BaseTransaction_2 {
++    TransactionType: 'AccountSet';
++    Flags?: number | AccountSetFlagsInterface_2;
++    ClearFlag?: number;
++    Domain?: string;
++    EmailHash?: string;
++    MessageKey?: string;
++    SetFlag?: AccountSetAsfFlags_2;
++    TransferRate?: number;
++    TickSize?: number;
++    NFTokenMinter?: string;
++}
++
++declare enum AccountSetAsfFlags {
++    asfRequireDest = 1,
++    asfRequireAuth = 2,
++    asfDisallowXRP = 3,
++    asfDisableMaster = 4,
++    asfAccountTxnID = 5,
++    asfNoFreeze = 6,
++    asfGlobalFreeze = 7,
++    asfDefaultRipple = 8,
++    asfDepositAuth = 9,
++    asfAuthorizedNFTokenMinter = 10,
++    asfDisallowIncomingNFTokenOffer = 12,
++    asfDisallowIncomingCheck = 13,
++    asfDisallowIncomingPayChan = 14,
++    asfDisallowIncomingTrustline = 15,
++    asfAllowTrustLineClawback = 16
++}
++
++declare enum AccountSetAsfFlags_2 {
++    asfRequireDest = 1,
++    asfRequireAuth = 2,
++    asfDisallowXRP = 3,
++    asfDisableMaster = 4,
++    asfAccountTxnID = 5,
++    asfNoFreeze = 6,
++    asfGlobalFreeze = 7,
++    asfDefaultRipple = 8,
++    asfDepositAuth = 9,
++    asfAuthorizedNFTokenMinter = 10,
++    asfTshCollect = 11,
++    asfDisallowIncomingNFTokenOffer = 12,
++    asfDisallowIncomingCheck = 13,
++    asfDisallowIncomingPayChan = 14,
++    asfDisallowIncomingTrustline = 15,
++    asfDisallowIncomingRemit = 16
++}
++
++declare interface AccountSetFlagsInterface {
++    tfRequireDestTag?: boolean;
++    tfOptionalDestTag?: boolean;
++    tfRequireAuth?: boolean;
++    tfOptionalAuth?: boolean;
++    tfDisallowXRP?: boolean;
++    tfAllowXRP?: boolean;
++}
++
++declare interface AccountSetFlagsInterface_2 {
++    tfRequireDestTag?: boolean;
++    tfOptionalDestTag?: boolean;
++    tfRequireAuth?: boolean;
++    tfOptionalAuth?: boolean;
++    tfDisallowXRP?: boolean;
++    tfAllowXRP?: boolean;
++}
++
++export declare type AllFullTransaction = (Transaction_2 & ResponseOnlyTxInfo_2) | (Transaction & ResponseOnlyTxInfo);
++
++export declare type AllSubmitResponse = SubmitResponse | SubmitResponse_2;
++
++export declare type AllTransaction = Transaction_2 | Transaction;
++
++export declare type AllTransactionMetadata = TransactionMetadata | TransactionMetadata_2;
++
++export declare type AllTransactionRequest = SignInTransaction | Partial<Transaction_2> | Partial<Transaction>;
++
++export declare type AllTransactionResponse = TxResponse | TxResponse_2;
++
++export declare type AllTransactionStream = TransactionStream | TransactionStream_2;
++
++export declare type AllTxResponse = TxResponse | TxResponse_2;
++
++declare interface AMMBid extends BaseTransaction {
++    TransactionType: 'AMMBid';
++    Asset: Currency;
++    Asset2: Currency;
++    BidMin?: IssuedCurrencyAmount;
++    BidMax?: IssuedCurrencyAmount;
++    AuthAccounts?: AuthAccount[];
++}
++
++declare interface AMMCreate extends BaseTransaction {
++    TransactionType: 'AMMCreate';
++    Amount: Amount;
++    Amount2: Amount;
++    TradingFee: number;
++}
++
++declare interface AMMDelete extends BaseTransaction {
++    TransactionType: 'AMMDelete';
++    Asset: Currency;
++    Asset2: Currency;
++}
++
++declare interface AMMDeposit extends BaseTransaction {
++    TransactionType: 'AMMDeposit';
++    Asset: Currency;
++    Asset2: Currency;
++    Amount?: Amount;
++    Amount2?: Amount;
++    EPrice?: Amount;
++    LPTokenOut?: IssuedCurrencyAmount;
++}
++
++declare interface AMMVote extends BaseTransaction {
++    TransactionType: 'AMMVote';
++    Asset: Currency;
++    Asset2: Currency;
++    TradingFee: number;
++}
++
++declare interface AMMWithdraw extends BaseTransaction {
++    TransactionType: 'AMMWithdraw';
++    Asset: Currency;
++    Asset2: Currency;
++    Amount?: Amount;
++    Amount2?: Amount;
++    EPrice?: Amount;
++    LPTokenIn?: IssuedCurrencyAmount;
++}
++
++declare type Amount = IssuedCurrencyAmount | string;
++
++declare type Amount_2 = IssuedCurrencyAmount_2 | string;
++
++declare type AmountEntry = Amount_2;
++
++declare interface AuthAccount {
++    AuthAccount: {
++        Account: string;
++    };
++}
++
++declare interface BaseResponse {
++    id: number | string;
++    status?: 'success' | string;
++    type: 'response' | string;
++    result: unknown;
++    warning?: 'load';
++    warnings?: ResponseWarning[];
++    forwarded?: boolean;
++    api_version?: number;
++}
++
++declare interface BaseResponse_2 {
++    id: number | string;
++    status?: 'success' | string;
++    type: 'response' | string;
++    result: unknown;
++    warning?: 'load';
++    warnings?: Warning[];
++    forwarded?: boolean;
++    api_version?: number;
++}
++
++declare interface BaseStream {
++    type: string;
++}
++
++declare interface BaseStream_2 {
++    type: string;
++}
++
++declare interface BaseTransaction {
++    Account: Account;
++    TransactionType: string;
++    Fee?: string;
++    Sequence?: number;
++    AccountTxnID?: string;
++    Flags?: number | GlobalFlags;
++    LastLedgerSequence?: number;
++    Memos?: Memo[];
++    Signers?: Signer[];
++    SourceTag?: number;
++    SigningPubKey?: string;
++    TicketSequence?: number;
++    TxnSignature?: string;
++    NetworkID?: number;
++}
++
++declare interface BaseTransaction_2 {
++    Account: string;
++    TransactionType: string;
++    Fee?: string;
++    Sequence?: number;
++    AccountTxnID?: string;
++    Flags?: number | GlobalFlags_2;
++    LastLedgerSequence?: number;
++    Memos?: Memo_2[];
++    Signers?: Signer_2[];
++    SourceTag?: number;
++    SigningPubKey?: string;
++    TicketSequence?: number;
++    TxnSignature?: string;
++    NetworkID?: number;
++    FirstLedgerSequence?: number;
++    HookParameters?: HookParameter[];
++    EmitDetails?: EmitDetails;
++}
++
++declare interface CheckCancel extends BaseTransaction {
++    TransactionType: 'CheckCancel';
++    CheckID: string;
++}
++
++declare interface CheckCancel_2 extends BaseTransaction_2 {
++    TransactionType: 'CheckCancel';
++    CheckID: string;
++}
++
++declare interface CheckCash extends BaseTransaction {
++    TransactionType: 'CheckCash';
++    CheckID: string;
++    Amount?: Amount;
++    DeliverMin?: Amount;
++}
++
++declare interface CheckCash_2 extends BaseTransaction_2 {
++    TransactionType: 'CheckCash';
++    CheckID: string;
++    Amount?: Amount_2;
++    DeliverMin?: Amount_2;
++}
++
++declare interface CheckCreate extends BaseTransaction {
++    TransactionType: 'CheckCreate';
++    Destination: Account;
++    SendMax: Amount;
++    DestinationTag?: number;
++    Expiration?: number;
++    InvoiceID?: string;
++}
++
++declare interface CheckCreate_2 extends BaseTransaction_2 {
++    TransactionType: 'CheckCreate';
++    Destination: string;
++    SendMax: Amount_2;
++    DestinationTag?: number;
++    Expiration?: number;
++    InvoiceID?: string;
++}
++
++declare interface ClaimReward extends BaseTransaction_2 {
++    TransactionType: 'ClaimReward';
++    Flags?: number | ClaimRewardFlags;
++    Issuer?: string;
++}
++
++declare enum ClaimRewardFlags {
++    tfOptOut = 1
++}
++
++declare interface Clawback extends BaseTransaction {
++    TransactionType: 'Clawback';
++    Account: string;
++    Amount: IssuedCurrencyAmount;
++}
++
++declare interface CreatedNode {
++    CreatedNode: {
++        LedgerEntryType: string;
++        LedgerIndex: string;
++        NewFields: {
++            [field: string]: unknown;
++        };
++    };
++}
++
++declare interface CreatedNode_2 {
++    CreatedNode: {
++        LedgerEntryType: string;
++        LedgerIndex: string;
++        NewFields: {
++            [field: string]: unknown;
++        };
++    };
++}
++
++declare type Currency = IssuedCurrency | XRP;
++
++declare interface DeletedNode {
++    DeletedNode: {
++        LedgerEntryType: string;
++        LedgerIndex: string;
++        FinalFields: {
++            [field: string]: unknown;
++        };
++    };
++}
++
++declare interface DeletedNode_2 {
++    DeletedNode: {
++        LedgerEntryType: string;
++        LedgerIndex: string;
++        FinalFields: {
++            [field: string]: unknown;
++        };
++    };
++}
++
++declare interface DepositPreauth extends BaseTransaction {
++    TransactionType: 'DepositPreauth';
++    Authorize?: string;
++    Unauthorize?: string;
++}
++
++declare interface DepositPreauth_2 extends BaseTransaction_2 {
++    TransactionType: 'DepositPreauth';
++    Authorize?: string;
++    Unauthorize?: string;
++}
++
++declare interface DIDDelete extends BaseTransaction {
++    TransactionType: 'DIDDelete';
++}
++
++declare interface DIDSet extends BaseTransaction {
++    TransactionType: 'DIDSet';
++    Data?: string;
++    DIDDocument?: string;
++    URI?: string;
+-}
++}
+-export type AllTransactionMetadata = MainTransactionMetadata | HookTransactionMetadata;
+-export type AllTxResponse = MainTxResponse | HookTxResponse;
+-export type AllTransactionStream = MainTransactionStream | HookTransactionStream;
+-export type AllSubmitResponse = MainSubmitResponse | HookSubmitResponse;
+-export type SignTransaction = Partial<MainTransaction>;
+-export type AllTransactionRequest = SignInTransaction | Partial<HookTransaction> | Partial<MainTransaction>;
+-export type IndexedTransactionRequest = AllTransactionRequest & {
++
++declare interface EmitDetails {
++    EmitBurden: number;
++    EmitGeneration: number;
++    EmitHookHash: string;
++    EmitParentTxnID: string;
++}
++
++declare interface EnableAmendment extends BaseTransaction {
++    TransactionType: 'EnableAmendment';
++    Amendment: string;
++    LedgerSequence: number;
++}
++
++declare interface EscrowCancel extends BaseTransaction {
++    TransactionType: 'EscrowCancel';
++    Owner: Account;
++    OfferSequence: number | string;
++}
++
++declare interface EscrowCancel_2 extends BaseTransaction_2 {
++    TransactionType: 'EscrowCancel';
++    Owner: string;
++    OfferSequence?: number;
++    EscrowID?: string;
++}
++
++declare interface EscrowCreate extends BaseTransaction {
++    TransactionType: 'EscrowCreate';
++    Amount: string;
++    Destination: Account;
++    CancelAfter?: number;
++    FinishAfter?: number;
++    Condition?: string;
++    DestinationTag?: number;
++}
++
++declare interface EscrowCreate_2 extends BaseTransaction_2 {
++    TransactionType: 'EscrowCreate';
++    Amount: Amount_2;
++    Destination: string;
++    CancelAfter?: number;
++    FinishAfter?: number;
++    Condition?: string;
++    DestinationTag?: number;
++}
++
++declare interface EscrowFinish extends BaseTransaction {
++    TransactionType: 'EscrowFinish';
++    Owner: Account;
++    OfferSequence: number | string;
++    Condition?: string;
++    Fulfillment?: string;
++}
++
++declare interface EscrowFinish_2 extends BaseTransaction_2 {
++    TransactionType: 'EscrowFinish';
++    Owner: string;
++    OfferSequence: number;
++    Condition?: string;
++    Fulfillment?: string;
++}
++
++declare interface GlobalFlags {
++}
++
++declare interface GlobalFlags_2 {
++}
++
++declare interface Hook {
++    Hook: {
++        HookHash?: string;
++        CreateCode?: string;
++        Flags?: number;
++        HookOn?: string;
++        HookNamespace?: string;
++        HookApiVersion?: number;
++        HookParameters?: HookParameter[];
++        HookGrants?: HookGrant[];
++    };
++}
++
++declare interface HookEmission {
++    HookEmission: {
++        EmittedTxnID: string;
++        HookAccount: string;
++        HookHash: string;
++        EmitNonce: string;
++    };
++}
++
++declare interface HookExecution {
++    HookExecution: {
++        HookAccount: string;
++        HookEmitCount: number;
++        HookExecutionIndex: number;
++        HookHash: string;
++        HookInstructionCount: string;
++        HookResult: number;
++        HookReturnCode: string;
++        HookReturnString: string;
++        HookStateChangeCount: number;
++        Flags: number;
++    };
++}
++
++declare interface HookGrant {
++    HookGrant: {
++        HookHash: string;
++        Authorize?: string;
++    };
++}
++
++declare interface HookParameter {
++    HookParameter: {
++        HookParameterName: string;
++        HookParameterValue: string;
++    };
++}
++
++declare interface Import extends BaseTransaction_2 {
++    TransactionType: 'Import';
++    Issuer?: string;
++    Blob?: string;
++}
++
++export declare type IndexedTransactionRequest = AllTransactionRequest & {
+-    id?: string;
++    id?: string;
+-};
++};
+-export type AllTransaction = HookTransaction | MainTransaction;
+-export type AllFullTransaction = (HookTransaction & HookResponseOnlyTxInfo) | (MainTransaction & MainResponseOnlyTxInfo);
+-export type AllTransactionResponse = MainTxResponse | HookTxResponse;
++
++declare interface Invoke extends BaseTransaction_2 {
++    TransactionType: 'Invoke';
++    Destination?: string;
++    Blob?: string;
++}
++
++declare interface IssuedCurrency {
++    currency: string;
++    issuer: string;
++}
++
++declare interface IssuedCurrency_2 {
++    currency: string;
++    issuer: string;
++}
++
++declare interface IssuedCurrencyAmount extends IssuedCurrency {
++    value: string;
++}
++
++declare interface IssuedCurrencyAmount_2 extends IssuedCurrency_2 {
++    value: string;
++}
++
++declare interface Memo {
++    Memo: {
++        MemoData?: string;
++        MemoType?: string;
++        MemoFormat?: string;
++    };
++}
++
++declare interface Memo_2 {
++    Memo: {
++        MemoData?: string;
++        MemoType?: string;
++        MemoFormat?: string;
++    };
++}
++
++declare interface MintURIToken {
++    URI: string;
++    Digest?: string;
++    Flags?: number;
++}
++
++declare interface ModifiedNode {
++    ModifiedNode: {
++        LedgerEntryType: string;
++        LedgerIndex: string;
++        FinalFields?: {
++            [field: string]: unknown;
++        };
++        PreviousFields?: {
++            [field: string]: unknown;
++        };
++        PreviousTxnID?: string;
++        PreviousTxnLgrSeq?: number;
++    };
++}
++
++declare interface ModifiedNode_2 {
++    ModifiedNode: {
++        LedgerEntryType: string;
++        LedgerIndex: string;
++        FinalFields?: {
++            [field: string]: unknown;
++        };
++        PreviousFields?: {
++            [field: string]: unknown;
++        };
++        PreviousTxnID?: string;
++        PreviousTxnLgrSeq?: number;
++    };
++}
++
++declare interface NFTokenAcceptOffer extends BaseTransaction {
++    TransactionType: 'NFTokenAcceptOffer';
++    NFTokenSellOffer?: string;
++    NFTokenBuyOffer?: string;
++    NFTokenBrokerFee?: Amount;
++}
++
++declare interface NFTokenAcceptOffer_2 extends BaseTransaction_2 {
++    TransactionType: 'NFTokenAcceptOffer';
++    NFTokenSellOffer?: string;
++    NFTokenBuyOffer?: string;
++    NFTokenBrokerFee?: Amount_2;
++}
++
++declare interface NFTokenBurn extends BaseTransaction {
++    TransactionType: 'NFTokenBurn';
++    Account: Account;
++    NFTokenID: string;
++    Owner?: Account;
++}
++
++declare interface NFTokenBurn_2 extends BaseTransaction_2 {
++    TransactionType: 'NFTokenBurn';
++    Account: string;
++    NFTokenID: string;
++    Owner?: string;
++}
++
++declare interface NFTokenCancelOffer extends BaseTransaction {
++    TransactionType: 'NFTokenCancelOffer';
++    NFTokenOffers: string[];
++}
++
++declare interface NFTokenCancelOffer_2 extends BaseTransaction_2 {
++    TransactionType: 'NFTokenCancelOffer';
++    NFTokenOffers: string[];
++}
++
++declare interface NFTokenCreateOffer extends BaseTransaction {
++    TransactionType: 'NFTokenCreateOffer';
++    NFTokenID: string;
++    Amount: Amount;
++    Owner?: Account;
++    Expiration?: number;
++    Destination?: Account;
++    Flags?: number | NFTokenCreateOfferFlagsInterface;
++}
++
++declare interface NFTokenCreateOffer_2 extends BaseTransaction_2 {
++    TransactionType: 'NFTokenCreateOffer';
++    NFTokenID: string;
++    Amount: Amount_2;
++    Owner?: string;
++    Expiration?: number;
++    Destination?: string;
++    Flags?: number | NFTokenCreateOfferFlagsInterface_2;
++}
++
++declare interface NFTokenCreateOfferFlagsInterface extends GlobalFlags {
++    tfSellNFToken?: boolean;
++}
++
++declare interface NFTokenCreateOfferFlagsInterface_2 extends GlobalFlags_2 {
++    tfSellNFToken?: boolean;
++}
++
++declare interface NFTokenMint extends BaseTransaction {
++    TransactionType: 'NFTokenMint';
++    NFTokenTaxon: number;
++    Issuer?: Account;
++    TransferFee?: number;
++    URI?: string | null;
++    Flags?: number | NFTokenMintFlagsInterface;
++}
++
++declare interface NFTokenMint_2 extends BaseTransaction_2 {
++    TransactionType: 'NFTokenMint';
++    NFTokenTaxon: number;
++    Issuer?: string;
++    TransferFee?: number;
++    URI?: string | null;
++    Flags?: number | NFTokenMintFlagsInterface_2;
++}
++
++declare interface NFTokenMintFlagsInterface extends GlobalFlags {
++    tfBurnable?: boolean;
++    tfOnlyXRP?: boolean;
++    tfTrustLine?: boolean;
++    tfTransferable?: boolean;
++}
++
++declare interface NFTokenMintFlagsInterface_2 extends GlobalFlags_2 {
++    tfBurnable?: boolean;
++    tfOnlyXRP?: boolean;
++    tfTrustLine?: boolean;
++    tfTransferable?: boolean;
++}
++
++declare type Node_2 = CreatedNode | ModifiedNode | DeletedNode;
++
++declare type Node_3 = CreatedNode_2 | ModifiedNode_2 | DeletedNode_2;
++
++declare interface OfferCancel extends BaseTransaction {
++    TransactionType: 'OfferCancel';
++    OfferSequence: number;
++}
++
++declare interface OfferCancel_2 extends BaseTransaction_2 {
++    TransactionType: 'OfferCancel';
++    OfferSequence?: number;
++    OfferID?: string;
++}
++
++declare interface OfferCreate extends BaseTransaction {
++    TransactionType: 'OfferCreate';
++    Flags?: number | OfferCreateFlagsInterface;
++    Expiration?: number;
++    OfferSequence?: number;
++    TakerGets: Amount;
++    TakerPays: Amount;
++}
++
++declare interface OfferCreate_2 extends BaseTransaction_2 {
++    TransactionType: 'OfferCreate';
++    Flags?: number | OfferCreateFlagsInterface_2;
++    Expiration?: number;
++    OfferSequence?: number;
++    OfferID?: string;
++    TakerGets: Amount_2;
++    TakerPays: Amount_2;
++}
++
++declare interface OfferCreateFlagsInterface extends GlobalFlags {
++    tfPassive?: boolean;
++    tfImmediateOrCancel?: boolean;
++    tfFillOrKill?: boolean;
++    tfSell?: boolean;
++}
++
++declare interface OfferCreateFlagsInterface_2 extends GlobalFlags_2 {
++    tfPassive?: boolean;
++    tfImmediateOrCancel?: boolean;
++    tfFillOrKill?: boolean;
++    tfSell?: boolean;
++}
++
++declare type Path = PathStep[];
++
++declare type Path_2 = PathStep_2[];
++
++declare interface PathStep {
++    account?: string;
++    currency?: string;
++    issuer?: string;
++}
++
++declare interface PathStep_2 {
++    account?: string;
++    currency?: string;
++    issuer?: string;
++}
++
++declare interface Payment extends BaseTransaction {
++    TransactionType: 'Payment';
++    Amount: Amount;
++    Destination: Account;
++    DestinationTag?: number;
++    InvoiceID?: string;
++    Paths?: Path[];
++    SendMax?: Amount;
++    DeliverMin?: Amount;
++    Flags?: number | PaymentFlagsInterface;
++}
++
++declare interface Payment_2 extends BaseTransaction_2 {
++    TransactionType: 'Payment';
++    Amount: Amount_2;
++    Destination: string;
++    DestinationTag?: number;
++    InvoiceID?: string;
++    Paths?: Path_2[];
++    SendMax?: Amount_2;
++    DeliverMin?: Amount_2;
++    Flags?: number | PaymentFlagsInterface_2;
++}
++
++declare interface PaymentChannelClaim extends BaseTransaction {
++    TransactionType: 'PaymentChannelClaim';
++    Flags?: number | PaymentChannelClaimFlagsInterface;
++    Channel: string;
++    Balance?: string;
++    Amount?: string;
++    Signature?: string;
++    PublicKey?: string;
++}
++
++declare interface PaymentChannelClaim_2 extends BaseTransaction_2 {
++    TransactionType: 'PaymentChannelClaim';
++    Flags?: number | PaymentChannelClaimFlagsInterface_2;
++    Channel: string;
++    Balance?: Amount_2;
++    Amount?: Amount_2;
++    Signature?: string;
++    PublicKey?: string;
++}
++
++declare interface PaymentChannelClaimFlagsInterface extends GlobalFlags {
++    tfRenew?: boolean;
++    tfClose?: boolean;
++}
++
++declare interface PaymentChannelClaimFlagsInterface_2 extends GlobalFlags_2 {
++    tfRenew?: boolean;
++    tfClose?: boolean;
++}
++
++declare interface PaymentChannelCreate extends BaseTransaction {
++    TransactionType: 'PaymentChannelCreate';
++    Amount: string;
++    Destination: Account;
++    SettleDelay: number;
++    PublicKey: string;
++    CancelAfter?: number;
++    DestinationTag?: number;
++}
++
++declare interface PaymentChannelCreate_2 extends BaseTransaction_2 {
++    TransactionType: 'PaymentChannelCreate';
++    Amount: Amount_2;
++    Destination: string;
++    SettleDelay: number;
++    PublicKey: string;
++    CancelAfter?: number;
++    DestinationTag?: number;
++}
++
++declare interface PaymentChannelFund extends BaseTransaction {
++    TransactionType: 'PaymentChannelFund';
++    Channel: string;
++    Amount: string;
++    Expiration?: number;
++}
++
++declare interface PaymentChannelFund_2 extends BaseTransaction_2 {
++    TransactionType: 'PaymentChannelFund';
++    Channel: string;
++    Amount: Amount_2;
++    Expiration?: number;
++}
++
++declare interface PaymentFlagsInterface extends GlobalFlags {
++    tfNoDirectRipple?: boolean;
++    tfPartialPayment?: boolean;
++    tfLimitQuality?: boolean;
++}
++
++declare interface PaymentFlagsInterface_2 extends GlobalFlags_2 {
++    tfNoDirectRipple?: boolean;
++    tfPartialPayment?: boolean;
++    tfLimitQuality?: boolean;
++}
++
++declare type PseudoTransaction = EnableAmendment | SetFee | UNLModify;
++
++declare interface Remit extends BaseTransaction_2 {
++    TransactionType: 'Remit';
++    Destination: string;
++    DestinationTag?: number;
++    Amounts?: AmountEntry[];
++    MintURIToken?: MintURIToken;
++    URITokenIDs?: string[];
++    InvoiceID?: string;
++    Blob?: string;
++    Inform?: string;
++}
++
++declare interface ResponseOnlyTxInfo {
++    date?: number;
++    hash?: string;
++    ledger_index?: number;
++    inLedger?: number;
++}
++
++declare interface ResponseOnlyTxInfo_2 {
++    date?: number;
++    hash?: string;
++    ledger_index?: number;
++    inLedger?: number;
++}
++
++declare interface ResponseWarning {
++    id: number;
++    message: string;
++    details?: {
++        [key: string]: string;
++    };
++}
++
++declare type SetFee = {
++    TransactionType: 'SetFee';
++} & (SetFeePreAmendment | SetFeePostAmendment);
++
++declare interface SetFeePostAmendment extends BaseTransaction {
++    BaseFeeDrops: string;
++    ReserveBaseDrops: string;
++    ReserveIncrementDrops: string;
++}
++
++declare interface SetFeePreAmendment extends BaseTransaction {
++    BaseFee: string;
++    ReferenceFeeUnits: number;
++    ReserveBase: number;
++    ReserveIncrement: number;
++}
++
++declare interface SetHook extends BaseTransaction_2 {
++    TransactionType: 'SetHook';
++    Hooks: Hook[];
++    Flags?: number | SetHookFlagsInterface;
++}
++
++declare interface SetHookFlagsInterface extends GlobalFlags_2 {
++    hsfOverride?: boolean;
++    hsfNSDelete?: boolean;
++    hsfCollect?: boolean;
++}
++
++declare interface SetRegularKey extends BaseTransaction {
++    TransactionType: 'SetRegularKey';
++    RegularKey?: string;
++}
++
++declare interface SetRegularKey_2 extends BaseTransaction_2 {
++    TransactionType: 'SetRegularKey';
++    RegularKey?: string;
++}
++
++declare interface Signer {
++    Signer: {
++        Account: string;
++        TxnSignature: string;
++        SigningPubKey: string;
++    };
++}
++
++declare interface Signer_2 {
++    Signer: {
++        Account: string;
++        TxnSignature: string;
++        SigningPubKey: string;
++    };
++}
++
++declare interface SignerEntry {
++    SignerEntry: {
++        Account: string;
++        SignerWeight: number;
++        WalletLocator?: string;
++    };
++}
++
++declare interface SignerEntry_2 {
++    SignerEntry: {
++        Account: string;
++        SignerWeight: number;
++        WalletLocator?: string;
++    };
++}
++
++declare interface SignerListSet extends BaseTransaction {
++    TransactionType: 'SignerListSet';
++    SignerQuorum: number;
++    SignerEntries?: SignerEntry[];
++}
++
++declare interface SignerListSet_2 extends BaseTransaction_2 {
++    TransactionType: 'SignerListSet';
++    SignerQuorum: number;
++    SignerEntries?: SignerEntry_2[];
++}
++
++export declare interface SignInTransaction {
++    TransactionType: 'SignIn';
++}
++
++export declare type SignTransaction = Partial<Transaction>;
++
++declare interface SubmitResponse extends BaseResponse {
++    result: {
++        engine_result: string;
++        engine_result_code: number;
++        engine_result_message: string;
++        tx_blob: string;
++        tx_json: Transaction & {
++            hash?: string;
++        };
++        accepted: boolean;
++        account_sequence_available: number;
++        account_sequence_next: number;
++        applied: boolean;
++        broadcast: boolean;
++        kept: boolean;
++        queued: boolean;
++        open_ledger_cost: string;
++        validated_ledger_index: number;
++    };
++}
++
++declare interface SubmitResponse_2 extends BaseResponse_2 {
++    result: {
++        engine_result: string;
++        engine_result_code: number;
++        engine_result_message: string;
++        tx_blob: string;
++        tx_json: Transaction_2 & {
++            hash?: string;
++        };
++        accepted: boolean;
++        account_sequence_available: number;
++        account_sequence_next: number;
++        applied: boolean;
++        broadcast: boolean;
++        kept: boolean;
++        queued: boolean;
++        open_ledger_cost: string;
++        validated_ledger_index: number;
++    };
++}
++
++declare interface TicketCreate extends BaseTransaction {
++    TransactionType: 'TicketCreate';
++    TicketCount: number;
++}
++
++declare interface TicketCreate_2 extends BaseTransaction_2 {
++    TransactionType: 'TicketCreate';
++    TicketCount: number;
++}
++
++declare type Transaction = AMMBid | AMMCreate | AMMDelete | AMMDeposit | AMMVote | AMMWithdraw | AccountDelete | AccountSet | CheckCancel | CheckCash | CheckCreate | Clawback | DIDDelete | DIDSet | DepositPreauth | EscrowCancel | EscrowCreate | EscrowFinish | NFTokenAcceptOffer | NFTokenBurn | NFTokenCancelOffer | NFTokenCreateOffer | NFTokenMint | OfferCancel | OfferCreate | Payment | PaymentChannelClaim | PaymentChannelCreate | PaymentChannelFund | SetRegularKey | SignerListSet | TicketCreate | TrustSet | XChainAccountCreateCommit | XChainAddAccountCreateAttestation | XChainAddClaimAttestation | XChainClaim | XChainCommit | XChainCreateBridge | XChainCreateClaimID | XChainModifyBridge;
++
++declare type Transaction_2 = AccountDelete_2 | AccountSet_2 | CheckCancel_2 | CheckCash_2 | CheckCreate_2 | ClaimReward | DepositPreauth_2 | EscrowCancel_2 | EscrowCreate_2 | EscrowFinish_2 | Import | Invoke | NFTokenAcceptOffer_2 | NFTokenBurn_2 | NFTokenCancelOffer_2 | NFTokenCreateOffer_2 | NFTokenMint_2 | OfferCancel_2 | OfferCreate_2 | Payment_2 | PaymentChannelClaim_2 | PaymentChannelCreate_2 | PaymentChannelFund_2 | Remit | SetHook | SetRegularKey_2 | SignerListSet_2 | TicketCreate_2 | TrustSet_2 | URITokenBurn | URITokenBuy | URITokenCancelSellOffer | URITokenMint | URITokenCreateSellOffer;
++
++declare interface TransactionMetadata {
++    AffectedNodes: Node_2[];
++    DeliveredAmount?: Amount;
++    delivered_amount?: Amount | 'unavailable';
++    TransactionIndex: number;
++    TransactionResult: string;
++}
++
++declare interface TransactionMetadata_2 {
++    HookExecutions?: HookExecution[];
++    HookEmissions?: HookEmission[];
++    AffectedNodes: Node_3[];
++    DeliveredAmount?: Amount_2;
++    delivered_amount?: Amount_2 | 'unavailable';
++    TransactionIndex: number;
++    TransactionResult: string;
++}
++
++declare interface TransactionStream extends BaseStream {
++    status: string;
++    type: 'transaction';
++    engine_result: string;
++    engine_result_code: number;
++    engine_result_message: string;
++    ledger_current_index?: number;
++    ledger_hash?: string;
++    ledger_index?: number;
++    meta?: TransactionMetadata;
++    transaction: Transaction & ResponseOnlyTxInfo;
++    validated?: boolean;
++    warnings?: Array<{
++        id: number;
++        message: string;
++    }>;
++}
++
++declare interface TransactionStream_2 extends BaseStream_2 {
++    status: string;
++    type: 'transaction';
++    engine_result: string;
++    engine_result_code: number;
++    engine_result_message: string;
++    ledger_current_index?: number;
++    ledger_hash?: string;
++    ledger_index?: number;
++    meta?: TransactionMetadata_2;
++    transaction: Transaction_2 & ResponseOnlyTxInfo_2;
++    validated?: boolean;
++    warnings?: Array<{
++        id: number;
++        message: string;
++    }>;
++}
++
++declare interface TrustSet extends BaseTransaction {
++    TransactionType: 'TrustSet';
++    LimitAmount: IssuedCurrencyAmount;
++    QualityIn?: number;
++    QualityOut?: number;
++    Flags?: number | TrustSetFlagsInterface;
++}
++
++declare interface TrustSet_2 extends BaseTransaction_2 {
++    TransactionType: 'TrustSet';
++    LimitAmount: IssuedCurrencyAmount_2;
++    QualityIn?: number;
++    QualityOut?: number;
++    Flags?: number | TrustSetFlagsInterface_2;
++}
++
++declare interface TrustSetFlagsInterface extends GlobalFlags {
++    tfSetfAuth?: boolean;
++    tfSetNoRipple?: boolean;
++    tfClearNoRipple?: boolean;
++    tfSetFreeze?: boolean;
++    tfClearFreeze?: boolean;
++}
++
++declare interface TrustSetFlagsInterface_2 extends GlobalFlags_2 {
++    tfSetfAuth?: boolean;
++    tfSetNoRipple?: boolean;
++    tfClearNoRipple?: boolean;
++    tfSetFreeze?: boolean;
++    tfClearFreeze?: boolean;
++}
++
++declare interface TxResponse<T extends BaseTransaction = Transaction | PseudoTransaction> extends BaseResponse {
++    result: {
++        hash: string;
++        ctid?: string;
++        ledger_index?: number;
++        meta?: TransactionMetadata | string;
++        validated?: boolean;
++        date?: number;
++    } & T;
++    searched_all?: boolean;
++}
++
++declare interface TxResponse_2 extends BaseResponse_2 {
++    result: {
++        hash: string;
++        ledger_index?: number;
++        meta?: TransactionMetadata_2 | string;
++        validated?: boolean;
++        date?: number;
++    } & Transaction_2;
++    searched_all?: boolean;
++}
++
++declare interface UNLModify extends BaseTransaction {
++    TransactionType: 'UNLModify';
++    LedgerSequence: number;
++    UNLModifyDisabling: 0 | 1;
++    UNLModifyValidator: string;
++}
++
++declare interface URITokenBurn extends BaseTransaction_2 {
++    TransactionType: 'URITokenBurn';
++    URITokenID: string;
++}
++
++declare interface URITokenBuy extends BaseTransaction_2 {
++    TransactionType: 'URITokenBuy';
++    URITokenID: string;
++    Amount: Amount_2;
++}
++
++declare interface URITokenCancelSellOffer extends BaseTransaction_2 {
++    TransactionType: 'URITokenCancelSellOffer';
++    URITokenID: string;
++}
++
++declare interface URITokenCreateSellOffer extends BaseTransaction_2 {
++    TransactionType: 'URITokenCreateSellOffer';
++    URITokenID: string;
++    Amount: Amount_2;
++    Destination?: string;
++}
++
++declare interface URITokenMint extends BaseTransaction_2 {
++    TransactionType: 'URITokenMint';
++    Flags?: number | URITokenMintFlagsInterface;
++    URI: string;
++    Amount?: Amount_2;
++    Destination?: string;
++    Digest?: string;
++}
++
++declare interface URITokenMintFlagsInterface extends GlobalFlags_2 {
++    tfBurnable?: boolean;
++}
++
++declare interface Warning {
++    id: number;
++    message: string;
++    details?: {
++        [key: string]: string;
++    };
++}
++
++declare interface XChainAccountCreateCommit extends BaseTransaction {
++    TransactionType: 'XChainAccountCreateCommit';
++    XChainBridge: XChainBridge;
++    SignatureReward: Amount;
++    Destination: Account;
++    Amount: Amount;
++}
++
++declare interface XChainAddAccountCreateAttestation extends BaseTransaction {
++    TransactionType: 'XChainAddAccountCreateAttestation';
++    Amount: Amount;
++    AttestationRewardAccount: Account;
++    AttestationSignerAccount: Account;
++    Destination: Account;
++    OtherChainSource: Account;
++    PublicKey: string;
++    Signature: string;
++    SignatureReward: Amount;
++    WasLockingChainSend: 0 | 1;
++    XChainAccountCreateCount: number | string;
++    XChainBridge: XChainBridge;
++}
++
++declare interface XChainAddClaimAttestation extends BaseTransaction {
++    TransactionType: 'XChainAddClaimAttestation';
++    Amount: Amount;
++    AttestationRewardAccount: Account;
++    AttestationSignerAccount: Account;
++    Destination?: Account;
++    OtherChainSource: Account;
++    PublicKey: string;
++    Signature: string;
++    WasLockingChainSend: 0 | 1;
++    XChainBridge: XChainBridge;
++    XChainClaimID: number | string;
++}
++
++declare interface XChainBridge {
++    LockingChainDoor: string;
++    LockingChainIssue: Currency;
++    IssuingChainDoor: string;
++    IssuingChainIssue: Currency;
++}
++
++declare interface XChainClaim extends BaseTransaction {
++    TransactionType: 'XChainClaim';
++    XChainBridge: XChainBridge;
++    XChainClaimID: number | string;
++    Destination: Account;
++    DestinationTag?: number;
++    Amount: Amount;
++}
++
++declare interface XChainCommit extends BaseTransaction {
++    TransactionType: 'XChainCommit';
++    XChainBridge: XChainBridge;
++    XChainClaimID: number | string;
++    OtherChainDestination?: Account;
++    Amount: Amount;
++}
++
++declare interface XChainCreateBridge extends BaseTransaction {
++    TransactionType: 'XChainCreateBridge';
++    XChainBridge: XChainBridge;
++    SignatureReward: Amount;
++    MinAccountCreateAmount?: Amount;
++}
++
++declare interface XChainCreateClaimID extends BaseTransaction {
++    TransactionType: 'XChainCreateClaimID';
++    XChainBridge: XChainBridge;
++    SignatureReward: Amount;
++    OtherChainSource: Account;
++}
++
++declare interface XChainModifyBridge extends BaseTransaction {
++    TransactionType: 'XChainModifyBridge';
++    XChainBridge: XChainBridge;
++    SignatureReward?: Amount;
++    MinAccountCreateAmount?: Amount;
++    Flags?: number | XChainModifyBridgeFlagsInterface;
++}
++
++declare interface XChainModifyBridgeFlagsInterface extends GlobalFlags {
++    tfClearAccountCreateAmount?: boolean;
++}
++
++declare interface XRP {
++    currency: 'XRP';
++    issuer?: never;
++}
++
++export { }
+diff --git a/package.json b/package.json
+index 3eb436ea207ebd531440809f977a23281293aac5..4a6e3fe779ec3becd22bed6d622a8a461a3d2878 100644
+--- a/package.json
++++ b/package.json
+@@ -73,9 +73,7 @@
+     "typescript": "^5.5.3"
+   },
+   "dependencies": {
+-    "@transia/xrpl": "^2.7.3-alpha.24",
+     "@types/chrome": "^0.0.253",
+-    "node-forge": "^1.3.1",
+-    "xrpl": "2.14.1"
++    "node-forge": "^1.3.1"
+   }
+ }

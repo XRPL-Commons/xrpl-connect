@@ -37,14 +37,6 @@ const crossmarkLicenses = [
     path.join(__dirname, '../../adapters/crossmark/node_modules/@crossmarkio/typings/LICENSE'),
   ],
   [
-    'XRPL-ISC-LICENSE.txt',
-    path.join(path.dirname(crossmarkRequire.resolve('xrpl/package.json')), 'LICENSE'),
-  ],
-  [
-    'XRPL-ISC-LICENSE.txt',
-    path.join(path.dirname(crossmarkRequire.resolve('@transia/xrpl/package.json')), 'LICENSE'),
-  ],
-  [
     'NODE-FORGE-TYPES-MIT-LICENSE.txt',
     path.join(path.dirname(crossmarkRequire.resolve('@types/node-forge/package.json')), 'LICENSE'),
   ],
@@ -178,7 +170,7 @@ fs.copyFileSync(
   walletConnectModalLicensePath,
   path.join(licensesDir, 'WALLETCONNECT-MODAL-APACHE-2.0.txt')
 );
-for (const file of new Set(crossmarkLicenses.map(([file]) => file))) {
+for (const file of new Set(['XRPL-ISC-LICENSE.txt', ...crossmarkLicenses.map(([file]) => file)])) {
   fs.copyFileSync(path.join(__dirname, '../licenses', file), path.join(licensesDir, file));
 }
 console.log('✓ Updated dist-publish/package.json with version', mainPkg.version);
