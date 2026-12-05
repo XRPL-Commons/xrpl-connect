@@ -126,7 +126,7 @@ for transaction signing or submission.
 | Crossmark     | Any XRPL-compatible network for which Crossmark returns complete network metadata                                           | Uses Crossmark's active network                           | Crossmark `NETWORK` request                                                |
 | GemWallet     | Any XRPL-compatible network for which GemWallet returns complete network metadata                                           | Uses GemWallet's active network                           | GemWallet `getNetwork()`                                                   |
 | WalletConnect | XRPL CAIP chains with an unsigned 32-bit network ID; custom networks require a numeric `walletConnectId` and wallet support | Requests XRPL mainnet                                     | Approved session account's CAIP-10 chain                                   |
-| Xyra          | XRPL mainnet and testnet                                                                                                    | Requests testnet and verifies the wallet response         | Xyra connect response                                                      |
+| Xyra          | XRPL mainnet, testnet, and devnet                                                                                           | Requests testnet and verifies the wallet response         | Xyra connect response                                                      |
 | Otsu          | XRPL mainnet, testnet, and devnet                                                                                           | Uses Otsu's active network                                | Otsu `getNetwork()`                                                        |
 | Ledger        | Standard networks and custom `NetworkInfo` endpoints                                                                        | Uses mainnet                                              | Application configuration; the XRP Ledger hardware app is network-agnostic |
 | MetaMask Snap | XRPL mainnet, testnet, and devnet                                                                                           | Selects and verifies mainnet                              | Snap active-network API after any requested switch                         |
@@ -486,7 +486,9 @@ console.log('Connected:', account.address);
 - **sign()**: Opens a popup at `wallet.xyra.now/sign` showing full transaction details and requesting origin; does not submit to the transaction to the network.
   **signAndSubmit()**: Opens a popup at `wallet.xyra.now/sign` showing full transaction details and requesting origin; submit the transaction to the network.
 - **signMessage()**: Opens a popup at `wallet.xyra.now/sign-message` for arbitrary message signing (authentication, proof of ownership)
-- **Network mapping**: Translates between xrpl-connect network IDs (`mainnet`, `testnet`) and Xyra network strings (`xrpl-mainnet`, `xrpl-testnet`)
+- **Network mapping**: Translates between xrpl-connect network IDs (`mainnet`, `testnet`, `devnet`) and Xyra network strings (`xrpl-mainnet`, `xrpl-testnet`, `xrpl-devnet`)
+- **Rejections**: Closing the popup and pressing the wallet's Reject button both reject with `CONNECTION_REJECTED` or `SIGN_REJECTED`
+- **Batch (XLS-56)**: When the connected account co-signs a Batch as an inner signer, `sign()` returns `{ hash: '', role: 'batchSigner', signedBatchTx, tx_json }` with the account's `BatchSigners` entry added, for the outer account to assemble; `signAndSubmit()` rejects with `SIGN_FAILED` because nothing can be submitted
 - **Event Handling**: Emits standard `connect`, `disconnect`, and `error` events; no persistent wallet-side listeners since Xyra is stateless
 
 ---

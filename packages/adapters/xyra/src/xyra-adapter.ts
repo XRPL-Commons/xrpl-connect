@@ -36,7 +36,7 @@ import {
   createLogger,
 } from '@xrpl-connect/core';
 import type { XyraAdapterOptions, XyraConnectOptions } from './types';
-import { XRPL_CONNECT_TO_XYRA_NETWORK } from './types';
+import { XRPL_CONNECT_TO_XYRA_NETWORK, XYRA_TO_XRPL_CONNECT_NETWORK } from './types';
 import iconSvg from './assets/icon.svg';
 
 const ICON_DATA_URL = `data:image/svg+xml,${encodeURIComponent(iconSvg)}`;
@@ -49,7 +49,7 @@ const logger = createLogger('[Xyra]');
 /**
  * Xyra adapter implementation for XRPL Connect.
  *
- * Xyra is a browser-native wallet for XRPL mainnet and testnet.
+ * Xyra is a browser-native wallet for XRPL mainnet, testnet, and devnet.
  * It uses popup-based signing flows where cryptographic seeds never
  * leave the user's browser. No extensions or app installs are required.
  *
@@ -148,6 +148,12 @@ export class XyraAdapter implements WalletAdapter {
       });
       if (generation !== this.connectionGeneration) throw createWalletError.notConnected();
 
+      // The wallet's Reject button answers with an ordinary response whose
+      // fields are empty, so an approval is one that names an account.
+      if (!response.address || !response.publicKey) {
+        throw createWalletError.connectionRejected(this.name);
+      }
+
       logger.debug('Connected to Xyra', {
         address: response.address,
         network: response.network,
@@ -236,6 +242,7 @@ export class XyraAdapter implements WalletAdapter {
     }
 
     try {
+      const expectedAddress = this.currentAccount.address;
       const network = this.currentXyraNetwork;
 
       logger.debug('Signing transaction', {
@@ -249,14 +256,27 @@ export class XyraAdapter implements WalletAdapter {
         network,
       });
 
+      // A Batch (XLS-56) the connected account co-signs as an inner signer has
+      // no blob or hash yet: the wallet returns the Batch with its
+      // `BatchSigners` entry added, for the outer account to assemble.
+      if (response.role === 'batchSigner') {
+        logger.debug('Batch co-signed as an inner signer');
+        return this.batchSignerResult(transaction, response.signedBatchTx, expectedAddress);
+      }
+
+      // The wallet's Reject button answers with an empty response.
+      if (!response.tx_blob) throw createWalletError.signRejected();
+
       logger.debug('Transaction signed', {
         hash: response.hash,
       });
 
-      return {
+      const result: SignedTransaction = {
         hash: response.hash,
         tx_blob: response.tx_blob,
       };
+      if (response.role) result.role = response.role;
+      return result;
     } catch (error) {
       logger.error('Sign failed', error);
 
@@ -294,6 +314,20 @@ export class XyraAdapter implements WalletAdapter {
         transaction: transaction as Record<string, unknown>,
         network,
       });
+
+      // An inner Batch co-signature cannot be submitted: only the outer
+      // account's assembled transaction can.
+      if (response.role === 'batchSigner') {
+        throw createWalletError.signFailed(
+          new Error(
+            'Xyra co-signed this Batch as an inner signer, so nothing was submitted. ' +
+              'Use sign() to collect the BatchSigners contribution.'
+          )
+        );
+      }
+
+      // The wallet's Reject button answers with an empty response.
+      if (!response.tx_blob) throw createWalletError.signRejected();
 
       logger.debug('Transaction signed and submitted', {
         hash: response.hash,
@@ -343,6 +377,9 @@ export class XyraAdapter implements WalletAdapter {
       const response: SignMessageResponse = await sdk.signMessage({
         message: messageStr,
       });
+
+      // The wallet's Reject button answers with an empty signature.
+      if (!response.signature) throw createWalletError.signRejected();
 
       // Xyra's popup chooses the signing account itself; only a signature from
       // the connected account answers this request.
@@ -451,12 +488,42 @@ export class XyraAdapter implements WalletAdapter {
     }
   }
 
+  private batchSignerResult(
+    transaction: SubmittableTransaction,
+    signedBatchTx: string | undefined,
+    expectedAddress: string
+  ): SignedTransaction {
+    if (transaction.TransactionType !== 'Batch' || !signedBatchTx) {
+      throw createWalletError.signFailed(new Error('Missing Batch co-signature'));
+    }
+
+    const batch = JSON.parse(atob(signedBatchTx)) as SubmittableTransaction;
+    if (batch?.TransactionType !== 'Batch' || !Array.isArray(batch.BatchSigners)) {
+      throw createWalletError.signFailed(new Error('Missing BatchSigners'));
+    }
+    const previous = new Set(
+      transaction.BatchSigners?.map(({ BatchSigner }) => BatchSigner.Account)
+    );
+    const added = batch.BatchSigners.filter(
+      ({ BatchSigner }) => !previous.has(BatchSigner.Account)
+    );
+    if (added.length !== 1 || typeof added[0]?.BatchSigner.Account !== 'string') {
+      throw createWalletError.signFailed(new Error('Expected one new Batch signer'));
+    }
+    const signerAddress = added[0].BatchSigner.Account;
+    if (signerAddress !== expectedAddress) {
+      throw createWalletError.signerMismatch(expectedAddress, signerAddress);
+    }
+    return { hash: '', role: 'batchSigner', signedBatchTx, signerAddress, tx_json: batch };
+  }
+
   /**
    * Resolve an xrpl-connect NetworkConfig to a Xyra SDK Network string.
    *
-   * Xyra has no devnet or custom-network support. When omitted, this adapter
-   * deliberately asks the SDK for testnet; the SDK response is still checked
-   * below and remains authoritative for all subsequent signing operations.
+   * Xyra supports the standard XRPL networks but no custom ones. When omitted,
+   * this adapter deliberately asks the SDK for testnet; the SDK response is
+   * still checked below and remains authoritative for all subsequent signing
+   * operations.
    */
   private resolveXyraNetwork(networkConfig?: string | NetworkInfo): Network {
     if (networkConfig === undefined) {
@@ -467,9 +534,9 @@ export class XyraAdapter implements WalletAdapter {
     // If it's a NetworkInfo object, extract the id
     const networkId = typeof networkConfig === 'string' ? networkConfig : networkConfig.id;
 
-    // Xyra accepts only the canonical xrpl-connect mainnet and testnet IDs.
-    if (networkId === 'mainnet' || networkId === 'testnet') {
-      return XRPL_CONNECT_TO_XYRA_NETWORK[networkId];
+    // Xyra accepts only the canonical xrpl-connect standard network IDs.
+    if (Object.prototype.hasOwnProperty.call(XRPL_CONNECT_TO_XYRA_NETWORK, networkId)) {
+      return XRPL_CONNECT_TO_XYRA_NETWORK[networkId as keyof typeof XRPL_CONNECT_TO_XYRA_NETWORK];
     }
 
     throw createWalletError.networkNotSupported(networkId, this.name);
@@ -485,11 +552,9 @@ export class XyraAdapter implements WalletAdapter {
    * network identifier returned by the wallet itself.
    */
   private xyraNetworkToInfo(xyraNetwork: Network): NetworkInfo {
-    if (xyraNetwork === 'xrpl-mainnet') {
-      return STANDARD_NETWORKS.mainnet;
-    }
-    if (xyraNetwork === 'xrpl-testnet') {
-      return STANDARD_NETWORKS.testnet;
+    if (Object.prototype.hasOwnProperty.call(XYRA_TO_XRPL_CONNECT_NETWORK, xyraNetwork)) {
+      const networkId = XYRA_TO_XRPL_CONNECT_NETWORK[xyraNetwork];
+      if (networkId) return STANDARD_NETWORKS[networkId];
     }
 
     throw createWalletError.networkNotSupported(String(xyraNetwork), this.name);
@@ -512,9 +577,12 @@ export class XyraAdapter implements WalletAdapter {
     }
 
     const message = error.message.toLowerCase();
+    // SDK errors carry a stable code; the message checks cover older SDKs.
+    const code = (error as { code?: unknown }).code;
 
     // Popup was closed by user (rejection)
     if (
+      code === 'POPUP_CLOSED' ||
       message.includes('popup closed') ||
       message.includes('user closed') ||
       message.includes('popupclosed')
@@ -526,7 +594,11 @@ export class XyraAdapter implements WalletAdapter {
     }
 
     // Popup was blocked by browser
-    if (message.includes('popup blocked') || message.includes('popupblocked')) {
+    if (
+      code === 'POPUP_BLOCKED' ||
+      message.includes('popup blocked') ||
+      message.includes('popupblocked')
+    ) {
       return createWalletError.connectionFailed(
         'Xyra',
         new Error('Popup was blocked by the browser. Please allow popups for this site.')
@@ -534,7 +606,7 @@ export class XyraAdapter implements WalletAdapter {
     }
 
     // Timeout
-    if (message.includes('timeout')) {
+    if (code === 'TIMEOUT' || message.includes('timeout') || message.includes('timed out')) {
       if (operation === 'connect') {
         return createWalletError.connectionFailed(
           'Xyra',
@@ -545,7 +617,11 @@ export class XyraAdapter implements WalletAdapter {
     }
 
     // Invalid network
-    if (message.includes('invalid network') || message.includes('invalidnetwork')) {
+    if (
+      code === 'INVALID_NETWORK' ||
+      message.includes('invalid network') ||
+      message.includes('invalidnetwork')
+    ) {
       return createWalletError.networkNotSupported(error.message, 'Xyra');
     }
 

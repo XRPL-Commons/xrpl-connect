@@ -51,19 +51,22 @@ export type XyraConnectOptions = {
   timeout?: number;
 };
 
-/** Networks supported by the Xyra SDK integration. */
-export type XyraSupportedNetworkId = Extract<StandardNetworkId, 'mainnet' | 'testnet'>;
+/** Networks supported by the Xyra SDK integration: every standard XRPL network. */
+export type XyraSupportedNetworkId = Extract<StandardNetworkId, 'mainnet' | 'testnet' | 'devnet'>;
 
 /**
  * Network mapping between xrpl-connect network IDs and Xyra SDK network strings.
  *
- * xrpl-connect uses: 'mainnet', 'testnet' (Xyra does not support devnet)
- * Xyra SDK uses: 'xrpl-mainnet', 'xrpl-testnet'
+ * xrpl-connect uses: 'mainnet', 'testnet', 'devnet'
+ * Xyra SDK uses: 'xrpl-mainnet', 'xrpl-testnet', 'xrpl-devnet'
  *
+ * The wallet echoes the requested string back unchanged, so the adapter always
+ * sends these canonical names and never the SDK's shorter aliases.
  */
 export const XRPL_CONNECT_TO_XYRA_NETWORK: Record<XyraSupportedNetworkId, Network> = {
   mainnet: 'xrpl-mainnet',
   testnet: 'xrpl-testnet',
+  devnet: 'xrpl-devnet',
 };
 
 /**
@@ -72,4 +75,5 @@ export const XRPL_CONNECT_TO_XYRA_NETWORK: Record<XyraSupportedNetworkId, Networ
 export const XYRA_TO_XRPL_CONNECT_NETWORK: Partial<Record<Network, XyraSupportedNetworkId>> = {
   'xrpl-mainnet': 'mainnet',
   'xrpl-testnet': 'testnet',
+  'xrpl-devnet': 'devnet',
 };
