@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   phoneLoginWithCode: vi.fn(),
   guestCreate: vi.fn(),
   passkeyGenerateAuthenticationOptions: vi.fn(),
+  passkeyGenerateRegistrationOptions: vi.fn(),
+  passkeyLinkWithPasskey: vi.fn(),
   passkeyGenerateSignupOptions: vi.fn(),
   passkeyLoginWithPasskey: vi.fn(),
   passkeySignupWithPasskey: vi.fn(),
@@ -36,6 +38,8 @@ const mocks = vi.hoisted(() => ({
   onMessage: vi.fn(),
   ping: vi.fn(),
   signWithUserSigner: vi.fn(),
+  mfaGenerateAuthenticationOptions: vi.fn(),
+  mfaSubmitEnrollMfa: vi.fn(),
   create: vi.fn(),
   getWallet: vi.fn(),
   rawSign: vi.fn(),
@@ -209,6 +213,8 @@ function configureClient(): void {
         guest: { create: mocks.guestCreate },
         passkey: {
           generateAuthenticationOptions: mocks.passkeyGenerateAuthenticationOptions,
+          generateRegistrationOptions: mocks.passkeyGenerateRegistrationOptions,
+          linkWithPasskey: mocks.passkeyLinkWithPasskey,
           generateSignupOptions: mocks.passkeyGenerateSignupOptions,
           loginWithPasskey: mocks.passkeyLoginWithPasskey,
           signupWithPasskey: mocks.passkeySignupWithPasskey,
@@ -221,6 +227,15 @@ function configureClient(): void {
         telegram: { authenticate: mocks.telegramAuthenticate },
         customProvider: { syncWithToken: mocks.syncWithToken },
         logout: mocks.logout,
+      },
+      mfa: {
+        passkey: { generateAuthenticationOptions: mocks.mfaGenerateAuthenticationOptions },
+        submitEnrollMfa: mocks.mfaSubmitEnrollMfa,
+      },
+      mfaPromises: {
+        rootPromise: { current: null },
+        on: vi.fn(),
+        off: vi.fn(),
       },
       embeddedWallet: {
         getURL: mocks.getURL,
@@ -303,6 +318,10 @@ async function abandonLogin(
   return () => completeLogin();
 }
 
+// Tests that let a request stall still run every other Privy request (client
+// setup, iframe load) under this budget, so it must leave room for a loaded CI runner.
+const STALLED_REQUEST_TIMEOUT_MS = 500;
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.clients.length = 0;
@@ -336,6 +355,15 @@ beforeEach(() => {
   mocks.passkeyGenerateAuthenticationOptions.mockResolvedValue({
     options: { challenge: 'Y2hhbGxlbmdl' },
   });
+  mocks.passkeyGenerateRegistrationOptions.mockResolvedValue({
+    options: {
+      challenge: 'Y2hhbGxlbmdl',
+      rp: { name: 'XRPL Connect' },
+      user: { id: 'dXNlcg', name: 'user', display_name: 'User' },
+      pub_key_cred_params: [{ type: 'public-key', alg: -7 }],
+    },
+  });
+  mocks.passkeyLinkWithPasskey.mockResolvedValue({ user: user() });
   mocks.passkeyGenerateSignupOptions.mockResolvedValue({
     options: {
       challenge: 'Y2hhbGxlbmdl',
@@ -346,6 +374,10 @@ beforeEach(() => {
   });
   mocks.passkeyLoginWithPasskey.mockResolvedValue({ user: user() });
   mocks.passkeySignupWithPasskey.mockResolvedValue({ user: user() });
+  mocks.mfaGenerateAuthenticationOptions.mockResolvedValue({
+    options: { challenge: 'Y2hhbGxlbmdl', rp_id: 'localhost' },
+  });
+  mocks.mfaSubmitEnrollMfa.mockResolvedValue(undefined);
   mocks.farcasterInitializeAuth.mockResolvedValue({
     channel_token: 'channel-token',
     connect_uri: 'https://warpcast.com/~/sign-in?channelToken=channel-token',
@@ -529,6 +561,142 @@ describe('PrivySession', () => {
       expect(options.query).toBeUndefined();
     }
     await session.disconnect();
+  });
+
+  it('can select built-in dashboard methods explicitly in allowlist mode', async () => {
+    mocks.fetchPrivyRoute.mockResolvedValue({
+      email_auth: true,
+      google_oauth: true,
+      passkey_auth: true,
+    });
+    const session = new PrivySession({
+      appId: 'app-216',
+      loginMethods: [{ id: 'company', getCustomToken: async () => 'custom-token' }],
+      allowedLoginMethods: ['email'],
+    });
+
+    await expect(session.getLoginMethods()).resolves.toEqual([
+      expect.objectContaining({ id: 'email', connectOptions: { loginMethod: 'email' } }),
+    ]);
+    await expect(session.connect('company', new AbortController().signal)).rejects.toThrow(
+      'not configured'
+    );
+    await session.disconnect();
+  });
+
+  it('allows non-OAuth sessions to omit redirectUri', async () => {
+    mocks.fetchPrivyRoute.mockResolvedValue({ email_auth: true });
+    const session = new PrivySession({ appId: 'app-216' });
+
+    await expect(session.getLoginMethods()).resolves.toEqual([
+      expect.objectContaining({ id: 'email' }),
+    ]);
+    await session.disconnect();
+  });
+
+  it('hides redirect-based dashboard methods without a usable redirectUri', async () => {
+    mocks.fetchPrivyRoute.mockResolvedValue({
+      email_auth: true,
+      google_oauth: true,
+      farcaster_auth: true,
+    });
+    for (const redirectUri of [undefined, 'wallet/privy']) {
+      const session = new PrivySession({ appId: 'app-216', redirectUri });
+      await expect(session.getLoginMethods()).resolves.toEqual([
+        expect.objectContaining({ id: 'email' }),
+      ]);
+      await session.disconnect();
+    }
+
+    const session = new PrivySession({
+      appId: 'app-216',
+      redirectUri: `${window.location.origin}/wallet/privy`,
+    });
+    await expect(session.getLoginMethods()).resolves.toEqual([
+      expect.objectContaining({ id: 'email' }),
+      expect.objectContaining({ id: 'google' }),
+      expect.objectContaining({ id: 'farcaster' }),
+    ]);
+    await session.disconnect();
+  });
+
+  it('retries an iframe readiness ping that resolves false', async () => {
+    mocks.ping.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const session = new PrivySession({ ...options(), requestTimeoutMs: 1_000 });
+
+    await expect(session.connect('custom', new AbortController().signal)).resolves.toMatchObject({
+      id: walletId,
+    });
+    expect(mocks.ping).toHaveBeenCalledTimes(2);
+    await session.disconnect();
+  });
+
+  it('reports a rejected origin from the readiness ping without retrying', async () => {
+    const failure = Object.assign(new Error('Origin not allowed'), { code: 'invalid_origin' });
+    mocks.ping.mockRejectedValue(failure);
+    const session = new PrivySession({ ...options(), requestTimeoutMs: 5_000 });
+
+    await expect(session.connect('custom', new AbortController().signal)).rejects.toMatchObject({
+      code: 'CONFIGURATION_REQUIRED',
+      reason: 'origin_not_allowed',
+    });
+    expect(mocks.ping).toHaveBeenCalledTimes(1);
+    await session.disconnect();
+  });
+
+  it('keeps the last readiness ping failure on the iframe timeout', async () => {
+    const failure = new Error('iframe postMessage failed');
+    mocks.ping.mockRejectedValue(failure);
+    const session = new PrivySession({ ...options(), requestTimeoutMs: 100 });
+
+    await expect(session.connect('custom', new AbortController().signal)).rejects.toMatchObject({
+      code: 'OPERATION_TIMEOUT',
+      reason: 'iframe_not_ready',
+      originalError: failure,
+    });
+    await session.disconnect();
+  });
+
+  it('returns a token only while it belongs to the connected user', async () => {
+    mocks.getAccessToken.mockResolvedValue(accessToken(userId));
+    const session = makeSession();
+    await session.connect('custom', new AbortController().signal);
+
+    await expect(session.getAccessToken()).resolves.toBe(accessToken(userId));
+    mocks.getAccessToken.mockResolvedValue(accessToken('did:privy:other'));
+    await expect(session.getAccessToken()).resolves.toBeNull();
+    await session.disconnect();
+    await expect(session.getAccessToken()).resolves.toBeNull();
+  });
+
+  it('requires a connected, owned wallet for public MFA helpers', async () => {
+    const session = makeSession();
+    await expect(session.mfa.status()).rejects.toMatchObject({ code: 'NOT_CONNECTED' });
+
+    configureExistingUser();
+    await session.connect('custom', new AbortController().signal);
+    mocks.userGet.mockResolvedValueOnce({
+      user: { id: 'did:privy:other', linked_accounts: [embeddedAccount()] },
+    });
+    await expect(session.mfa.status()).rejects.toThrow('authenticated user mismatch');
+    await session.disconnect();
+  });
+
+  it('cancels a native passkey link when the connected session is torn down', async () => {
+    configureExistingUser();
+    const session = makeSession();
+    await session.connect('custom', new AbortController().signal);
+    let nativeSignal: AbortSignal | undefined;
+    const create = vi.fn(({ signal }: { signal?: AbortSignal }) => {
+      nativeSignal = signal;
+      return new Promise<Credential>(() => undefined);
+    });
+    const linking = session.mfa.linkPasskey({ credentials: { create } });
+
+    await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+    await session.disconnect();
+    await expect(linking).rejects.toMatchObject({ code: 'NOT_CONNECTED' });
+    expect(nativeSignal?.aborted).toBe(true);
   });
 
   it('does not initialize a fresh client after an immediate discovery disconnect', async () => {
@@ -1546,7 +1714,16 @@ describe('PrivySession', () => {
     const lost = vi.fn();
     session.onSessionLost(lost);
 
-    await expect(session.connect('google', new AbortController().signal)).rejects.toBe(failure);
+    if (details.code === 'invalid_origin') {
+      await expect(session.connect('google', new AbortController().signal)).rejects.toMatchObject({
+        code: 'CONFIGURATION_REQUIRED',
+        reason: 'origin_not_allowed',
+        message: 'Origin not allowed. Add http://localhost:3000 to Allowed origins.',
+        originalError: failure,
+      });
+    } else {
+      await expect(session.connect('google', new AbortController().signal)).rejects.toBe(failure);
+    }
     expect(lost).not.toHaveBeenCalled();
     expect(window.location.assign).not.toHaveBeenCalled();
     expect(window.sessionStorage.length).toBe(0);
@@ -1650,6 +1827,145 @@ describe('PrivySession', () => {
     await session.disconnect();
   });
 
+  it('allows signing again after the wallet API times out and refuses its late signer request', async () => {
+    configureExistingUser();
+    let lateSign!: () => Promise<unknown>;
+    mocks.rawSign.mockImplementationOnce(
+      (_client, sign) =>
+        new Promise(() => {
+          lateSign = () => sign({ message: 'expired' });
+        })
+    );
+    const session = new PrivySession({
+      ...options(),
+      requestTimeoutMs: STALLED_REQUEST_TIMEOUT_MS,
+    });
+    const wallet = await session.connect('custom', new AbortController().signal);
+    const hash = `0x${'12'.repeat(32)}` as const;
+    const first = session.signHash(wallet, hash, new AbortController().signal);
+    const firstFailure = expect(first).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+
+    await vi.waitFor(() => expect(mocks.rawSign).toHaveBeenCalledOnce());
+    await firstFailure;
+
+    await expect(session.signHash(wallet, hash, new AbortController().signal)).resolves.toBe(
+      `0x${'ab'.repeat(64)}`
+    );
+    await expect(lateSign()).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    expect(mocks.signWithUserSigner).not.toHaveBeenCalled();
+    expect(mocks.rawSign).toHaveBeenCalledTimes(2);
+    await session.disconnect();
+  });
+
+  it('reports a disconnect during a pending MFA challenge as NOT_CONNECTED', async () => {
+    configureExistingUser();
+    mocks.mfaGenerateAuthenticationOptions.mockResolvedValue({
+      options: { challenge: 'AQI', rp_id: 'localhost', user_verification: 'required' },
+    });
+    mocks.rawSign.mockImplementation(async (_client, sign) => {
+      await sign({ message: 'wallet-api-request' });
+      return { data: { encoding: 'hex', signature: `0x${'ab'.repeat(64)}` } };
+    });
+    const session = makeSession();
+    const prompts: unknown[] = [];
+    session.onAuthPrompt((prompt) => prompts.push(prompt));
+    const wallet = await session.connect('custom', new AbortController().signal);
+    const client = mocks.clients.at(-1) as {
+      mfaPromises: {
+        rootPromise: { current: unknown };
+        on: { mock: { calls: Array<[string, () => void]> } };
+      };
+    };
+    mocks.signWithUserSigner.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          // Privy asks for MFA; rejecting its deferred fails the signer call.
+          const [, emit] = client.mfaPromises.on.mock.calls.at(-1)!;
+          emit();
+          client.mfaPromises.rootPromise.current = { resolve: () => undefined, reject };
+        })
+    );
+
+    const signing = session.signHash(wallet, `0x${'12'.repeat(32)}`, new AbortController().signal);
+    await vi.waitFor(() => expect(prompts.some((prompt) => prompt !== null)).toBe(true));
+    await session.disconnect();
+
+    await expect(signing).rejects.toMatchObject({ code: 'NOT_CONNECTED' });
+  });
+
+  it('retires a stalled embedded signer so the next signature gets a fresh client', async () => {
+    configureExistingUser();
+    mocks.rawSign.mockImplementation(async (_client, sign) => {
+      await sign({ message: 'wallet-api-request' });
+      return { data: { encoding: 'hex', signature: `0x${'ab'.repeat(64)}` } };
+    });
+    let release!: () => void;
+    mocks.signWithUserSigner.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        })
+    );
+    const session = new PrivySession({
+      ...options(),
+      requestTimeoutMs: STALLED_REQUEST_TIMEOUT_MS,
+      teardownTimeoutMs: 10,
+    });
+    const signal = new AbortController().signal;
+    const hash = `0x${'12'.repeat(32)}` as const;
+    const wallet = await session.connect('custom', signal);
+    await expect(session.signHash(wallet, hash, signal)).rejects.toMatchObject({
+      code: 'OPERATION_TIMEOUT',
+    });
+    // The stalled iframe call never settles; the next signature must not wait on it.
+    await expect(session.signHash(wallet, hash, signal)).resolves.toBe(`0x${'ab'.repeat(64)}`);
+    expect(mocks.Privy).toHaveBeenCalledTimes(2);
+    expect(mocks.signWithUserSigner).toHaveBeenCalledTimes(2);
+    mocks.getAccessToken.mockResolvedValue(accessToken(userId));
+    await expect(session.getAccessToken()).resolves.toBe(accessToken(userId));
+    release();
+    await session.disconnect();
+  });
+
+  it('continues with a fresh client when a stalled signer is retired during client setup', async () => {
+    configureExistingUser();
+    mocks.getAccessToken.mockResolvedValue(accessToken(userId));
+    const session = makeSession();
+    await session.connect('custom', new AbortController().signal);
+    const internals = session as unknown as {
+      mfaController: { beginInvocation(): unknown };
+      signingInvocation?: { promise: Promise<void>; mfa: unknown };
+      retireStalledSigner(): void;
+    };
+
+    // ensureClient is awaiting initialization when the signer is retired.
+    const token = session.getAccessToken();
+    internals.signingInvocation = {
+      promise: new Promise<void>(() => undefined),
+      mfa: internals.mfaController.beginInvocation(),
+    };
+    internals.retireStalledSigner();
+
+    await expect(token).resolves.toBe(accessToken(userId));
+    expect(mocks.Privy).toHaveBeenCalledTimes(2);
+    await session.disconnect();
+  });
+
+  it('does not count a prompt listener that throws as a delivered prompt', async () => {
+    const session = makeSession();
+    const emit = (prompt: null): boolean =>
+      (session as unknown as { emitAuthPrompt(value: null): boolean }).emitAuthPrompt(prompt);
+    const unsubscribe = session.onAuthPrompt(() => {
+      throw new Error('render failed');
+    });
+
+    expect(emit(null)).toBe(false);
+    session.onAuthPrompt(() => undefined);
+    expect(emit(null)).toBe(true);
+    unsubscribe();
+    await session.disconnect();
+  });
+
   it('verifies the signer once for a burst of signatures and again after a failure', async () => {
     configureExistingUser();
     const session = makeSession();
@@ -1707,6 +2023,33 @@ describe('PrivySession', () => {
     expect(Date.now() - started).toBeLessThan(90);
   });
 
+  it('keeps monitoring the session after a stalled signer was retired', async () => {
+    configureExistingUser();
+    mocks.rawSign.mockImplementation(async (_client, sign) => {
+      await sign({ message: 'wallet-api-request' });
+      return { data: { encoding: 'hex', signature: `0x${'ab'.repeat(64)}` } };
+    });
+    mocks.signWithUserSigner.mockImplementationOnce(() => new Promise<void>(() => undefined));
+    const session = new PrivySession({
+      ...options(),
+      requestTimeoutMs: STALLED_REQUEST_TIMEOUT_MS,
+      teardownTimeoutMs: 10,
+    });
+    const signal = new AbortController().signal;
+    const wallet = await session.connect('custom', signal);
+    await expect(session.signHash(wallet, `0x${'12'.repeat(32)}`, signal)).rejects.toMatchObject({
+      code: 'OPERATION_TIMEOUT',
+    });
+    const lost = vi.fn();
+    session.onSessionLost(lost);
+
+    // The Privy session is revoked elsewhere while no client exists.
+    mocks.getAccessToken.mockResolvedValue(null);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(lost).toHaveBeenCalledTimes(1));
+    await session.disconnect();
+  });
+
   it('does not report transient or configuration refresh errors as session loss, but reports token expiry', async () => {
     configureExistingUser();
     const session = makeSession();
@@ -1744,6 +2087,7 @@ describe('PrivySession', () => {
 
     await expect(session.connect('custom', new AbortController().signal)).rejects.toMatchObject({
       code: 'OPERATION_TIMEOUT',
+      reason: 'iframe_not_ready',
     });
     expect(mocks.create).not.toHaveBeenCalled();
     await session.disconnect();
@@ -2130,8 +2474,11 @@ describe('PrivySession', () => {
       .catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toBe('Origin not allowed');
-    expect((failure as { code?: string }).code).not.toBe('CONNECTION_REJECTED');
+    expect((failure as Error).message).toBe(
+      'Origin not allowed. Add http://localhost:3000 to Allowed origins.'
+    );
+    expect((failure as { code?: string }).code).toBe('CONFIGURATION_REQUIRED');
+    expect((failure as { reason?: string }).reason).toBe('origin_not_allowed');
 
     await first.disconnect();
     await second.disconnect();
