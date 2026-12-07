@@ -194,14 +194,14 @@ trusted publisher and emit provenance. Configure required reviewers on that envi
 using the automated path.
 
 npm can configure a trusted publisher only for a package that already exists, so the workflow cannot
-publish a coordinated package for the first time. `@xrpl-commons/xrpl-connect-privy` is not on npm
-yet, so publish its first release, `1.1.0-rc.0`, through
-[manual local publication](#manual-local-publication) instead of the workflow. Use an account that
-owns `xrpl-connect` and may create packages in the `xrpl-commons` organization, and answer npm's
-two-factor prompts. The coordinated command publishes all four packages, so do not publish the Privy
-package on its own first: its new `latest` tag would fail the RC preflight. Then configure the new
-package's trusted publisher as above and add it to the `NPM_DIST_TAG_TOKEN` package selection before
-the next automated release.
+publish a coordinated package for the first time. Publish a new coordinated package's first release
+through [manual local publication](#manual-local-publication) instead of the workflow, using an
+account that owns `xrpl-connect` and may create packages in the `xrpl-commons` organization. The
+coordinated command publishes all four packages; do not publish the new package on its own first.
+Then configure its trusted publisher as above and add it to the `NPM_DIST_TAG_TOKEN` package
+selection before the next automated release. `@xrpl-commons/xrpl-connect-privy` was first published
+this way as `1.1.0-rc.0`; npm also pointed its `latest` tag at that candidate, which the stable
+preflight accepts because it precedes `1.1.0`.
 
 Before dispatching a release:
 

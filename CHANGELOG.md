@@ -7,20 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-07
+
 ### Added
 
 - Privy apps can authenticate backend requests with `adapter.getAccessToken()`, handle passkey transaction MFA, and link or enroll a passkey from account settings. Separate request, user-action and teardown timeouts and stable wallet error reasons support recovery.
 - Wallet connectors support a headless launcher and can open a selected login method directly. The transaction review lists Batch entries individually, groups ledger details and honors primary button styling.
 - The umbrella package exposes smaller entry points for core, UI and individual adapters. Privy provides an offline adapter through its `/testing` entry point.
+- Xyra: XRPL devnet support (`connect({ network: 'devnet' })`). When the connected account co-signs a Batch (XLS-56) as an inner signer, `sign()` returns its `BatchSigners` entry as `role: 'batchSigner'` with `signedBatchTx` and the decoded `tx_json`; `signAndSubmit()` rejects with `SIGN_FAILED` because nothing can be submitted. The adapter requires `@xyrawallet/sdk` 0.3.2 or later.
 - Core: `SubmittableTransaction`, the type `sign()` and `signAndSubmit()` accept, named after the xrpl.js type it is. xrpl.js's broader `Transaction` also includes validator pseudo-transactions, which wallets cannot sign.
 
 ### Deprecated
 
 - Core: the `Transaction` type. It is an alias for `SubmittableTransaction` and not interchangeable with xrpl.js's `Transaction`.
 
+### Security
+
+- Dependencies: resolve the six open Dependabot advisories (Vite+, cross-spawn, minimatch, and the low-severity `elliptic` advisory, whose dependency paths are removed) and update `ws` and `node-forge`. `pnpm audit` reports no known vulnerabilities.
+
 ### Fixed
 
 - Concurrent calls to `WalletManager.reconnect()` share one restore attempt. Callers can opt into restore errors and manager event listeners infer their payload types.
+- Xyra: pressing Reject in the wallet rejects with `CONNECTION_REJECTED` or `SIGN_REJECTED` instead of resolving with an empty result, and SDK errors are matched by their stable code.
 - Privy retries the iframe readiness check on cold loads and reports the current origin when Privy denies access.
 - Packaging: the `xrpl-connect` ESM bundle no longer carries the AMD fallbacks of bundled CommonJS dependencies (crypto-js, fetch-ponyfill, qr-code-styling). Next.js builds with Turbopack failed with `Can't resolve './core'`, and pages with an AMD loader could capture fetch-ponyfill's export. Packed-consumer verification now builds a Next.js App Router page with Turbopack.
 - Packaging: importing `xrpl-connect` on Node 20 preserves the native `Headers`, `Request`, and `Response` constructors. The bundled Xaman dependency previously replaced them during import, breaking Next.js prerendering.
@@ -282,7 +290,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Switch the build to Vite for the meta package.
 - Crossmark adapter: use `signAndSubmitAndWait` and improve `isAvailable`.
 
-[Unreleased]: https://github.com/XRPL-Commons/xrpl-connect/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/XRPL-Commons/xrpl-connect/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/XRPL-Commons/xrpl-connect/compare/v1.1.0-rc.0...v1.1.0
+[1.1.0-rc.0]: https://github.com/XRPL-Commons/xrpl-connect/compare/v1.0.0...v1.1.0-rc.0
 [1.0.0]: https://github.com/XRPL-Commons/xrpl-connect/compare/v1.0.0-rc.2...v1.0.0
 [1.0.0-rc.2]: https://github.com/XRPL-Commons/xrpl-connect/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/XRPL-Commons/xrpl-connect/compare/v1.0.0-rc.0...v1.0.0-rc.1
