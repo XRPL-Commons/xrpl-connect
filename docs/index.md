@@ -2,12 +2,12 @@
 description: A framework-agnostic wallet connection toolkit for the XRP Ledger with support for multiple wallet adapters and comprehensive documentation.
 ---
 
-# XRPL Connect 1.1.0-rc.0
+# XRPL Connect 1.1.0
 
 <DownloadLLMsFullDoc />
 
 ::: info Current release channel
-This documentation tracks the `1.1.0-rc.0` release candidate. The coordinated `xrpl-connect`, React, Vue, and Privy packages are published under npm's `rc` tag, so install them with `@rc`. The stable release remains `1.0.0`; see the [1.0.0 documentation](/1.0.0/).
+This documentation tracks the stable 1.1.0 release. The coordinated `xrpl-connect`, React, Vue, and Privy packages are available from npm's default stable channel. For the previous release, see the [1.0.0 documentation](/1.0.0/).
 :::
 
 XRPL Connect is a typed wallet layer for XRP Ledger applications. The v1 release line combines a framework-agnostic manager, nine wallet adapters, a customizable web component, official React and Vue bindings, and optional Privy social login.

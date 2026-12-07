@@ -10,11 +10,11 @@ Get up and running with XRPL-Connect in minutes.
 
 ### Release channel
 
-This documentation tracks the `1.1.0-rc.0` release candidate, published under npm's `rc` tag.
-Install the coordinated packages with `@rc` and keep the framework binding, the optional Privy
-package, and `xrpl-connect` on the same release. The examples below pin `xrpl@^5`; the packages
-also declare compatibility with the supported v3 and v4 ranges. For the stable release, follow the
-[1.0.0 documentation](/1.0.0/guide/getting-started).
+This documentation tracks the stable `1.1.0` release, published under npm's default channel.
+Install the coordinated packages by their bare names and keep the framework binding, the optional
+Privy package, and `xrpl-connect` on the same release. The examples below pin `xrpl@^5`; the
+packages also declare compatibility with the supported v3 and v4 ranges. For the previous release,
+follow the [1.0.0 documentation](/1.0.0/guide/getting-started).
 
 A local tarball may retain a prerelease version while containing newer merged fixes; record its
 source commit and integrity hash rather than treating the version label as proof of its contents.
@@ -22,29 +22,29 @@ source commit and integrity hash rather than treating the version label as proof
 ### Using npm
 
 ```bash
-npm install xrpl-connect@rc xrpl@^5
+npm install xrpl-connect xrpl@^5
 ```
 
 Add the official bindings for your framework:
 
 ```bash
 # React
-npm install @xrpl-commons/xrpl-connect-react@rc react react-dom
+npm install @xrpl-commons/xrpl-connect-react react react-dom
 
 # Vue 3 or Nuxt
-npm install @xrpl-commons/xrpl-connect-vue@rc vue
+npm install @xrpl-commons/xrpl-connect-vue vue
 ```
 
 ### Using pnpm
 
 ```bash
-pnpm add xrpl-connect@rc xrpl@^5
+pnpm add xrpl-connect xrpl@^5
 ```
 
 ### Using yarn
 
 ```bash
-yarn add xrpl-connect@rc xrpl@^5
+yarn add xrpl-connect xrpl@^5
 ```
 
 The `xrpl-connect` package includes:

@@ -6,7 +6,7 @@ const repository = 'https://github.com/XRPL-Commons/xrpl-connect';
 
 // Version of the documentation served at the site root, shown in the version menu. Update it when
 // the current documentation moves to another release.
-const CURRENT_VERSION = '1.1.0-rc.0';
+const CURRENT_VERSION = '1.1.0';
 
 const currentNav = [
   {

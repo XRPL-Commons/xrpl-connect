@@ -9,9 +9,9 @@ XRPL Connect v1 keeps the `WalletManager` and adapter model from 0.8.2, while ti
 Already on 1.0.0? See [Upgrading from 1.0.0](#upgrading-from-1-0-0).
 
 ::: info Current release channel
-This guide tracks the `1.1.0-rc.0` release candidate, published under npm's `rc` tag; the
-commands below install it with `@rc`. The stable `1.0.0` packages remain on npm's default
-channel.
+The current stable release is `1.1.0`. Install the coordinated packages by their bare names.
+The previous `1.1.0-rc.0` candidate used the `rc` tag; applications already on that candidate
+can upgrade with the commands below.
 :::
 
 ## Choose the packages you use
@@ -20,23 +20,23 @@ Do not install both framework bindings. Upgrade the umbrella package and only th
 
 ```bash
 # Vanilla JavaScript or a custom framework integration
-pnpm add xrpl-connect@rc xrpl@^5
+pnpm add xrpl-connect xrpl@^5
 
 # React
-pnpm add xrpl-connect@rc @xrpl-commons/xrpl-connect-react@rc xrpl@^5 react react-dom
+pnpm add xrpl-connect @xrpl-commons/xrpl-connect-react xrpl@^5 react react-dom
 
 # Vue 3 or Nuxt
-pnpm add xrpl-connect@rc @xrpl-commons/xrpl-connect-vue@rc xrpl@^5 vue
+pnpm add xrpl-connect @xrpl-commons/xrpl-connect-vue xrpl@^5 vue
 ```
 
 The coordinated release contains these packages:
 
-| Package                            | 0.8.2 line    | 1.0.0 (stable) | Current release              |
-| ---------------------------------- | ------------- | -------------- | ---------------------------- |
-| `xrpl-connect`                     | `0.8.2`       | `1.0.0`        | `1.1.0-rc.0`                 |
-| `@xrpl-commons/xrpl-connect-react` | Not available | `1.0.0`        | `1.1.0-rc.0`                 |
-| `@xrpl-commons/xrpl-connect-vue`   | Not available | `1.0.0`        | `1.1.0-rc.0`                 |
-| `@xrpl-commons/xrpl-connect-privy` | Not available | Not available  | `1.1.0-rc.0` (new, optional) |
+| Package                            | 0.8.2 line    | 1.0.0         | Current release         |
+| ---------------------------------- | ------------- | ------------- | ----------------------- |
+| `xrpl-connect`                     | `0.8.2`       | `1.0.0`       | `1.1.0`                 |
+| `@xrpl-commons/xrpl-connect-react` | Not available | `1.0.0`       | `1.1.0`                 |
+| `@xrpl-commons/xrpl-connect-vue`   | Not available | `1.0.0`       | `1.1.0`                 |
+| `@xrpl-commons/xrpl-connect-privy` | Not available | Not available | `1.1.0` (new, optional) |
 
 The `@xrpl-connect/core`, `@xrpl-connect/ui`, and individual `@xrpl-connect/adapter-*` packages are
 internal workspace packages and are not published to npm. Import everything from the umbrella

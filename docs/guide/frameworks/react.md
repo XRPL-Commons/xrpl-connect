@@ -8,11 +8,11 @@ Use the official React bindings instead of building a custom context around the 
 
 ## Install
 
-These commands install the coordinated `1.1.0-rc.0` release candidate from npm's `rc` tag. Keep
-the SDK and React binding on the same release.
+These commands install the coordinated stable `1.1.0` packages. Keep the SDK and React binding on
+the same release.
 
 ```bash
-pnpm add xrpl-connect@rc @xrpl-commons/xrpl-connect-react@rc xrpl@^5 react react-dom
+pnpm add xrpl-connect @xrpl-commons/xrpl-connect-react xrpl@^5 react react-dom
 ```
 
 ## Configure the provider
@@ -62,7 +62,7 @@ Install the optional Privy package from the same release as `xrpl-connect`; it r
 matching `xrpl-connect` release as a peer dependency:
 
 ```bash
-pnpm add @xrpl-commons/xrpl-connect-privy@rc
+pnpm add @xrpl-commons/xrpl-connect-privy
 ```
 
 Then add its `PrivyAdapter` to the configuration above. For Vite, the optional configuration
