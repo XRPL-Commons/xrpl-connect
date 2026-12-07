@@ -3,7 +3,7 @@ import type {
   SubmittableTransaction,
   WalletTransactionReview,
   WalletTransactionReviewDetail,
-} from 'xrpl-connect';
+} from 'xrpl-connect/core';
 
 /**
  * Details are ordered by what the user needs first: what moves and where, then
@@ -28,6 +28,9 @@ const BOOKKEEPING_FIELDS: ReadonlySet<string> = new Set([
   'NetworkID',
   'SigningPubKey',
 ]);
+
+/** SponsorFlags bit 0 means that the sponsor pays the transaction fee. */
+const SPONSOR_PAYS_FEE_FLAG = 1;
 
 /** Fields holding an XRPL amount: XRP drops, an issued currency, or an MPT amount. */
 const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
@@ -80,12 +83,35 @@ export function formatAmount(value: unknown): string | undefined {
   return undefined;
 }
 
+function formatAmountField(name: string, value: unknown): unknown {
+  return AMOUNT_FIELDS.has(name) ? (formatAmount(value) ?? value) : value;
+}
+
+/**
+ * Keep the Batch structure, which the review UI lists transaction by
+ * transaction, but format each inner amount as the outer ones are.
+ */
+function formatInnerTransactions(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value.map((entry: unknown) => {
+    const wrapper = entry as { RawTransaction?: unknown } | null;
+    const inner = wrapper?.RawTransaction;
+    if (typeof inner !== 'object' || inner === null || Array.isArray(inner)) return entry;
+    return {
+      ...wrapper,
+      RawTransaction: Object.fromEntries(
+        Object.entries(inner).map(([name, field]) => [name, formatAmountField(name, field)])
+      ),
+    };
+  });
+}
+
 function formatField(name: string, value: unknown): string {
-  const amount = AMOUNT_FIELDS.has(name) ? formatAmount(value) : undefined;
-  if (amount !== undefined) return amount;
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  return JSON.stringify(value, null, 2);
+  const formatted =
+    name === 'RawTransactions' ? formatInnerTransactions(value) : formatAmountField(name, value);
+  if (typeof formatted === 'string') return formatted;
+  if (typeof formatted === 'number' || typeof formatted === 'boolean') return String(formatted);
+  return JSON.stringify(formatted, null, 2);
 }
 
 /**
@@ -102,10 +128,18 @@ export function createTransactionReview(
   const fields: Record<string, unknown> = JSON.parse(JSON.stringify(transaction));
   const details: WalletTransactionReviewDetail[] = [];
   const shown = new Set<string>();
+  const sponsorFlags = Number(fields.SponsorFlags);
+  const sponsorPaysFee =
+    Number.isSafeInteger(sponsorFlags) && (sponsorFlags & SPONSOR_PAYS_FEE_FLAG) !== 0;
   const show = (name: string, label = name): void => {
     if (shown.has(name) || !Object.prototype.hasOwnProperty.call(fields, name)) return;
     shown.add(name);
-    details.push({ name, label, value: formatField(name, fields[name]) });
+    const value = formatField(name, fields[name]);
+    details.push({
+      name,
+      label,
+      value: name === 'Fee' && sponsorPaysFee ? `${value} (paid by sponsor)` : value,
+    });
   };
 
   for (const [name, label] of LEADING_DETAILS) show(name, label);

@@ -2,9 +2,22 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { webcrypto } from 'node:crypto';
 import { secp256k1 } from '@noble/curves/secp256k1';
-import { Wallet, decode, deriveAddress, verifyKeypairSignature, encodeForSigning } from 'xrpl';
+import {
+  Wallet,
+  decode,
+  deriveAddress,
+  encodeForMultiSigning,
+  encodeForSigning,
+  verifyKeypairSignature,
+} from 'xrpl';
 import type { SubmittableTransaction } from 'xrpl-connect';
-import { prepareSigningInput, signPreparedTransaction, validateWallet } from '../src/signing';
+import {
+  prepareMultisigningInput,
+  prepareSigningInput,
+  signPreparedMultisignedTransaction,
+  signPreparedTransaction,
+  validateWallet,
+} from '../src/signing';
 
 const privateKey = '1'.padStart(64, '0');
 const publicKey = Array.from(secp256k1.getPublicKey(privateKey), (v) =>
@@ -46,6 +59,36 @@ describe('Privy XRPL serialization', () => {
     expect(verifyKeypairSignature(encodeForSigning(input), signed.signature!, publicKey)).toBe(
       true
     );
+  });
+
+  it('signs object-form Flags as their numeric value on every signing path', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    // AccountSet tfRequireDestTag (0x00010000) in the object form xrpl.js accepts.
+    const objectFlags = {
+      ...transaction,
+      Flags: { tfRequireDestTag: true },
+    } as SubmittableTransaction;
+    const numericFlags = { ...transaction, Flags: 0x00010000 } as SubmittableTransaction;
+
+    const single = await signPreparedTransaction(
+      prepareSigningInput(objectFlags, wallet),
+      wallet,
+      sign
+    );
+    expect(single.tx_json?.Flags).toBe(0x00010000);
+    expect(single.tx_blob).toBe(
+      new Wallet(publicKey, `00${privateKey}`).sign(numericFlags).tx_blob
+    );
+
+    const multisigned = await signPreparedMultisignedTransaction(
+      prepareMultisigningInput(
+        { ...objectFlags, SigningPubKey: '' } as SubmittableTransaction,
+        wallet
+      ),
+      wallet,
+      sign
+    );
+    expect(decode(multisigned.tx_blob!).Flags).toBe(0x00010000);
   });
 
   it('canonicalizes high-S compact signatures', async () => {
@@ -109,5 +152,52 @@ describe('Privy XRPL serialization', () => {
     original.Memos[0].Memo.MemoData = '02';
     expect(input.Memos?.[0].Memo.MemoData).toBe('01');
     expect(original).not.toHaveProperty('SigningPubKey');
+  });
+
+  it('returns one canonical ordinary multisign contribution without autofill', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    const source = {
+      ...transaction,
+      Account: Wallet.generate().classicAddress,
+      SigningPubKey: '',
+    } as SubmittableTransaction;
+    const input = prepareMultisigningInput(source, wallet);
+    const signed = await signPreparedMultisignedTransaction(input, wallet, sign);
+    const decoded = decode(signed.tx_blob!);
+
+    expect(signed.hash).toBe('');
+    expect(decoded.SigningPubKey).toBe('');
+    expect(decoded.TxnSignature).toBeUndefined();
+    expect(decoded.Signers).toEqual([
+      {
+        Signer: {
+          Account: wallet.address,
+          SigningPubKey: wallet.publicKey,
+          TxnSignature: signed.signature,
+        },
+      },
+    ]);
+    expect(
+      verifyKeypairSignature(
+        encodeForMultiSigning(input, wallet.address),
+        signed.signature!,
+        publicKey
+      )
+    ).toBe(true);
+  });
+
+  it('requires a fully prepared multisign input and rejects existing contributions', () => {
+    expect(() => prepareMultisigningInput({ ...transaction, Fee: undefined }, wallet)).toThrow(
+      'prepared transaction'
+    );
+    expect(() => prepareMultisigningInput({ ...transaction, Sequence: undefined }, wallet)).toThrow(
+      'prepared transaction'
+    );
+    expect(() => prepareMultisigningInput({ ...transaction, Signers: [] }, wallet)).toThrow(
+      'signatures'
+    );
+    expect(() =>
+      prepareMultisigningInput({ ...transaction, SigningPubKey: publicKey }, wallet)
+    ).toThrow('empty');
   });
 });

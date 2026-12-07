@@ -88,6 +88,64 @@ describe('transaction review', () => {
     expect(Object.isFrozen(review.details)).toBe(true);
     expect(Object.isFrozen(transaction)).toBe(false);
   });
+
+  it('labels the fee as sponsor-paid only when SponsorFlags opts into the fee', () => {
+    const base = {
+      TransactionType: 'Payment',
+      Account: account,
+      Fee: '15',
+      Sponsor: issuer,
+      Sequence: 1,
+    } as SubmittableTransaction;
+    const sponsorPays = createTransactionReview(
+      { ...base, SponsorFlags: 1 } as SubmittableTransaction,
+      STANDARD_NETWORKS.testnet,
+      'sign'
+    );
+    const sponsorDoesNotPay = createTransactionReview(
+      { ...base, SponsorFlags: 2 } as SubmittableTransaction,
+      STANDARD_NETWORKS.testnet,
+      'sign'
+    );
+    const sponsorFlagOmitted = createTransactionReview(base, STANDARD_NETWORKS.testnet, 'sign');
+
+    expect(detail(sponsorPays, 'Fee')).toBe('0.000015 XRP (paid by sponsor)');
+    expect(detail(sponsorDoesNotPay, 'Fee')).toBe('0.000015 XRP');
+    expect(detail(sponsorFlagOmitted, 'Fee')).toBe('0.000015 XRP');
+  });
+
+  it('formats the amounts of Batch inner transactions as the outer ones', () => {
+    const inner = {
+      TransactionType: 'Payment',
+      Account: account,
+      Destination: issuer,
+      Amount: '25000000',
+      SendMax: { currency: 'USD', issuer, value: '3' },
+      Fee: '0',
+      Sequence: 2,
+    };
+    const transaction = {
+      TransactionType: 'Batch',
+      Account: account,
+      Fee: '40',
+      Sequence: 1,
+      RawTransactions: [{ RawTransaction: inner }],
+    } as unknown as SubmittableTransaction;
+    const review = createTransactionReview(transaction, STANDARD_NETWORKS.testnet, 'sign');
+
+    expect(JSON.parse(detail(review, 'RawTransactions')!)).toEqual([
+      {
+        RawTransaction: {
+          ...inner,
+          Amount: '25 XRP',
+          SendMax: `3 USD (issuer ${issuer})`,
+          Fee: '0 XRP',
+        },
+      },
+    ]);
+    // The signed transaction itself keeps its raw values.
+    expect(review.transaction).toEqual(transaction);
+  });
 });
 
 describe('fee limit', () => {
