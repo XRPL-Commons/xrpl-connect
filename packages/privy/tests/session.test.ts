@@ -389,7 +389,9 @@ beforeEach(() => {
   mocks.logout.mockResolvedValue(undefined);
   mocks.getURL.mockReturnValue('https://auth.privy.io/apps/app-216/embedded-wallets');
   mocks.setMessagePoster.mockImplementation(() => {
-    document.querySelector('iframe')?.dispatchEvent(new Event('load'));
+    // The session appends its iframe just before installing the poster; an older
+    // iframe may still be in the document while it acknowledges a logout.
+    Array.from(document.querySelectorAll('iframe')).at(-1)?.dispatchEvent(new Event('load'));
   });
   mocks.ping.mockResolvedValue(true);
   mocks.signWithUserSigner.mockResolvedValue({ signature: 'user-signer-signature' });
@@ -1866,7 +1868,9 @@ describe('PrivySession', () => {
       await sign({ message: 'wallet-api-request' });
       return { data: { encoding: 'hex', signature: `0x${'ab'.repeat(64)}` } };
     });
-    const session = makeSession();
+    // Nothing here may time out: the request timer runs until the MFA options
+    // fetch resolves, so a short budget races it on a loaded runner.
+    const session = new PrivySession({ ...options(), requestTimeoutMs: 60_000 });
     const prompts: unknown[] = [];
     session.onAuthPrompt((prompt) => prompts.push(prompt));
     const wallet = await session.connect('custom', new AbortController().signal);
