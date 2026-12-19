@@ -118,7 +118,9 @@ const candidatePackages = [
       'xyra.mjs',
       'xyra.js',
       'ghostsig.mjs',
+      'ondex.mjs',
       'ghostsig.js',
+      'ondex.js',
       'otsu.mjs',
       'otsu.js',
       'metamask-snap.mjs',
@@ -539,6 +541,7 @@ try {
       exportName: 'GhostsigAdapter',
       forbidden: ['XamanAdapter', 'WalletConnectorElement'],
     },
+    ondex: { exportName: 'OndexAdapter', forbidden: ['XamanAdapter', 'WalletConnectorElement'] },
     otsu: { exportName: 'OtsuAdapter', forbidden: ['XamanAdapter', 'WalletConnectorElement'] },
     'metamask-snap': {
       exportName: 'MetaMaskSnapAdapter',

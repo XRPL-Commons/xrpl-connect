@@ -20,6 +20,7 @@ assert.deepEqual(api.STANDARD_WALLET_IDS, [
   'ledger',
   'xyra',
   'ghostsig',
+  'ondex',
   'otsu',
   'metamask-snap',
 ]);

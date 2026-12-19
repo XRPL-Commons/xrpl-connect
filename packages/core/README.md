@@ -620,7 +620,7 @@ function adapterSupports(adapter: WalletAdapter, capability: keyof WalletCapabil
 
 An omitted `capabilities` object or omitted flag resolves through
 `CAPABILITY_DEFAULTS`. Declare a flag as `false` only when the operation cannot
-succeed. Crossmark, GHOSTSIG, Ledger, Privy, WalletConnect, and Xaman declare
+succeed. Crossmark, GHOSTSIG, Ledger, Ondex, Privy, WalletConnect, and Xaman declare
 `signMessage: false`.
 
 `adapterSupports()` applies the same defaulting independently of connection

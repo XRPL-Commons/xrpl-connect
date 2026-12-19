@@ -145,6 +145,7 @@ const distPkg = {
         'ledger',
         'xyra',
         'ghostsig',
+        'ondex',
         'otsu',
         'metamask-snap',
       ].map((name) => [

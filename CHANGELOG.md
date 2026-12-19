@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Ondex extension and WalletConnect mobile support through `OndexAdapter`, available from the root and `xrpl-connect/ondex`.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added

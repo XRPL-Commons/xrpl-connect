@@ -66,7 +66,7 @@ function rollupTypes(mainEntryPointFilePath, outputPath) {
       //       its own transitive types resolve for free.
       //   - Wallet SDK packages   — intentionally preserved as namespace exports.
       //       Crossmark's import is redirected to its packaged declarations below.
-      bundledPackages: ['@xrpl-connect/*', 'eventemitter3'],
+      bundledPackages: ['@xrpl-connect/*', 'eventemitter3', '@ondex/dapp-client'],
       compiler: {
         overrideTsconfig: {
           extends: path.join(projectFolder, 'tsconfig.json'),
