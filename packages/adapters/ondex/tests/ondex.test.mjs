@@ -4,12 +4,13 @@ import { EventEmitter } from 'node:events';
 import { Wallet, decode } from 'xrpl';
 import { sign } from 'ripple-keypairs';
 import { MemoryStorageAdapter, WalletManager, STANDARD_NETWORKS } from '@xrpl-connect/core';
+import { OndexAdapter } from '../src/index';
+
 const originalWindow = globalThis.window;
 afterEach(() => {
   if (originalWindow) globalThis.window = originalWindow;
   else delete globalThis.window;
 });
-import { OndexAdapter } from '../src/index';
 
 const wallet = Wallet.generate();
 const address = wallet.classicAddress;
@@ -81,7 +82,6 @@ function mobile(chain = 'xrpl:0') {
     events: new EventEmitter(),
     session: { get: () => session, getAll: () => [session] },
     closed: [],
-    pairings: [],
     core: { pairing: { disconnect: async () => {} } },
     connect: async ({ requiredNamespaces }) => {
       assert.deepEqual(requiredNamespaces.xrpl.chains, [chain]);
@@ -219,4 +219,44 @@ test('reports user cancellation and blocks unsupported multisigning before dispa
   await assert.rejects(adapter.sign({ ...payment, SigningPubKey: '' }));
   assert.equal(provider.calls.includes('xrpl_signTransaction'), false);
   await assert.rejects(adapter.sign(payment), { code: 'SIGN_REJECTED' });
+});
+
+test('ignores events from other sessions and drops revoked mobile grants', async () => {
+  const client = mobile();
+  const adapter = new OndexAdapter({ client });
+  await adapter.connect();
+  const params = { chainId: 'xrpl:0', event: { name: 'accountsChanged', data: [] } };
+  client.events.emit('session_event', { topic: 'unrelated', params });
+  assert.equal((await adapter.getAccount()).address, address);
+  client.events.emit('session_event', { topic: 'fixture', params });
+  assert.equal(await adapter.getAccount(), null);
+  await assert.rejects(adapter.sign(payment));
+});
+
+test('rejects a session update removing the approved signing method', async () => {
+  const client = mobile();
+  const adapter = new OndexAdapter({ client });
+  await adapter.connect();
+  const { xrpl } = client.session.get().namespaces;
+  client.events.emit('session_update', {
+    topic: 'fixture',
+    params: { namespaces: { xrpl: { ...xrpl, methods: ['ondex_signIn'] } } },
+  });
+  assert.equal(await adapter.getAccount(), null);
+});
+
+test('never restores an ambiguous, foreign or expired mobile session', async () => {
+  const client = mobile();
+  const adapter = new OndexAdapter({ client });
+  const session = client.session.get();
+  const restore = { restoreTransport: 'mobile', restoreAddress: address, skipRequestAccess: true };
+  for (const sessions of [
+    [session, session],
+    [{ ...session, self: { metadata: { url: 'https://other.example' } } }],
+    [{ ...session, expiry: 1 }],
+  ]) {
+    client.session.getAll = () => sessions;
+    await assert.rejects(adapter.connect(restore));
+    assert.equal(await adapter.getAccount(), null);
+  }
 });
