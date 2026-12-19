@@ -1,0 +1,60 @@
+{
+  "name": "@xrpl-connect/adapter-ondex",
+  "version": "0.1.0",
+  "description": "Ondex browser and mobile adapter for XRPL Connect",
+  "author": "Ondex",
+  "license": "MIT",
+  "homepage": "https://ondex.money",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/XRPL-Commons/xrpl-connect",
+    "directory": "packages/adapters/ondex"
+  },
+  "bugs": {
+    "url": "https://github.com/XRPL-Commons/xrpl-connect/issues"
+  },
+  "keywords": [
+    "xrpl",
+    "ondex",
+    "wallet",
+    "adapter",
+    "walletconnect"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test run",
+    "test:watch": "vp test",
+    "lint": "vp lint src",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@xrpl-connect/core": "workspace:*",
+    "@ondex/dapp-client": "0.3.0",
+    "ripple-keypairs": "3.1.0",
+    "@walletconnect/types": "2.23.10",
+    "@walletconnect/utils": "2.23.10",
+    "@walletconnect/sign-client": "2.23.10"
+  },
+  "peerDependencies": {
+    "xrpl": "^3.0.0 || ^4.0.0 || ^5.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.5.0"
+  }
+}

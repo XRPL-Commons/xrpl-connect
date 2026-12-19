@@ -345,6 +345,37 @@ importers:
         specifier: ^5.5.0
         version: 5.9.3
 
+  packages/adapters/ondex:
+    dependencies:
+      '@ondex/dapp-client':
+        specifier: 0.3.0
+        version: 0.3.0
+      '@walletconnect/sign-client':
+        specifier: 2.23.10
+        version: 2.23.10(bufferutil@4.0.9)(typescript@5.9.3)(utf-8-validate@5.0.10)
+      '@walletconnect/types':
+        specifier: 2.23.10
+        version: 2.23.10
+      '@walletconnect/utils':
+        specifier: 2.23.10
+        version: 2.23.10(typescript@5.9.3)
+      '@xrpl-connect/core':
+        specifier: workspace:*
+        version: link:../../core
+      ripple-keypairs:
+        specifier: 3.1.0
+        version: 3.1.0(bufferutil@4.0.9)(utf-8-validate@5.0.10)
+      xrpl:
+        specifier: ^3.0.0 || ^4.0.0 || ^5.0.0
+        version: 4.7.0(bufferutil@4.0.9)(utf-8-validate@5.0.10)
+    devDependencies:
+      '@types/node':
+        specifier: ^20.14.0
+        version: 20.19.21
+      typescript:
+        specifier: ^5.5.0
+        version: 5.9.3
+
   packages/adapters/otsu:
     dependencies:
       '@xrpl-connect/core':
@@ -578,6 +609,9 @@ importers:
       '@xrpl-connect/adapter-metamask-snap':
         specifier: workspace:*
         version: link:../adapters/metamask-snap
+      '@xrpl-connect/adapter-ondex':
+        specifier: workspace:*
+        version: link:../adapters/ondex
       '@xrpl-connect/adapter-otsu':
         specifier: workspace:*
         version: link:../adapters/otsu
@@ -1024,6 +1058,10 @@ packages:
     resolution: {integrity: sha512-gbKGcRUYIjA3/zCCNaWDciTMFI0dCkvou3TL8Zmy5Nc7sJ47a0jtOeZoTaMxkuqRo9cRhjOdZJXegxYE5FN/xw==}
     engines: {node: ^14.21.3 || >=16}
 
+  '@noble/curves@2.5.1':
+    resolution: {integrity: sha512-1FShlPp+nntgIrpGmAShGLiF/hOJGFV7oP99Wckc1VQEXnt9NURZQqXwdAe9f/1lC3tbYs30ca3tiGI/Kg0wdQ==}
+    engines: {node: '>= 20.19.0'}
+
   '@noble/hashes@1.7.0':
     resolution: {integrity: sha512-HXydb0DgzTpDPwbVeDGCG1gIu7X6+AuU6Zl6av/E/KG8LMsvPntvq+w17CHRpKBmN6Ybdrt1eP3k4cj8DJa78w==}
     engines: {node: ^14.21.3 || >=16}
@@ -1035,6 +1073,13 @@ packages:
   '@noble/hashes@2.4.0':
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
     engines: {node: '>= 20.19.0'}
+
+  '@noble/hashes@2.5.1':
+    resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
+    engines: {node: '>= 20.19.0'}
+
+  '@ondex/dapp-client@0.3.0':
+    resolution: {integrity: sha512-zjR9FdMC9wkYgrUEHbEFadDDa9JcGhEcD4QyxnxNq8VdXCYCSm96e6RfvIfxfMnvl36yoq98i6WsqpdUv7749A==}
 
   '@oxc-project/runtime@0.157.0':
     resolution: {integrity: sha512-srnUknwVoji5JdmU664pA4XyjBJXmgxP8rWlnZhFovzw6XQxaICGWAuScZdlLmIHI+ZRc7WgeiC2CURF4tAszQ==}
@@ -3432,6 +3477,10 @@ packages:
     resolution: {integrity: sha512-b5rfL2EZiffmklqZk1W+dvSy97v3V/C7936WxCCgDynaGPp7GE6R2XO7EU9O2LlM/z95rj870IylYnOQs+1Rag==}
     engines: {node: '>= 16'}
 
+  ripple-keypairs@3.1.0:
+    resolution: {integrity: sha512-yeqN768gaHStQ76qwaJ2TGxIGMXA4c9tg32n1zMHUWbyfEKXA70XOUH8SQdnAnIQNCASd8hzBZ8Edoqcd+a+IA==}
+    engines: {node: '>= 18'}
+
   rollup@4.62.2:
     resolution: {integrity: sha512-RFnrW4lhXA3s3eqHDZvN654g8OTjzRfqpIRJYczCGB6HzphckVAi/Qh4tbPUbRuDi7s1Llv8g/NspLkttY3gTA==}
     engines: {node: '>=18.0.0', npm: '>=8.0.0'}
@@ -4455,11 +4504,19 @@ snapshots:
     dependencies:
       '@noble/hashes': 1.8.0
 
+  '@noble/curves@2.5.1':
+    dependencies:
+      '@noble/hashes': 2.5.1
+
   '@noble/hashes@1.7.0': {}
 
   '@noble/hashes@1.8.0': {}
 
   '@noble/hashes@2.4.0': {}
+
+  '@noble/hashes@2.5.1': {}
+
+  '@ondex/dapp-client@0.3.0': {}
 
   '@oxc-project/runtime@0.157.0': {}
 
@@ -5027,7 +5084,7 @@ snapshots:
 
   '@types/websocket@1.0.10':
     dependencies:
-      '@types/node': 20.19.21
+      '@types/node': 22.20.5
 
   '@ungap/structured-clone@1.3.0': {}
 
@@ -7050,6 +7107,15 @@ snapshots:
       '@noble/curves': 1.9.7
       '@xrplf/isomorphic': 1.0.1(bufferutil@4.0.9)(utf-8-validate@5.0.10)
       ripple-address-codec: 5.0.0(bufferutil@4.0.9)(utf-8-validate@5.0.10)
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
+  ripple-keypairs@3.1.0(bufferutil@4.0.9)(utf-8-validate@5.0.10):
+    dependencies:
+      '@noble/curves': 2.5.1
+      '@xrplf/isomorphic': 1.0.2(bufferutil@4.0.9)(utf-8-validate@5.0.10)
+      ripple-address-codec: 5.0.1(bufferutil@4.0.9)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate

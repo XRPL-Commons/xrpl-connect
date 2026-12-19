@@ -1124,6 +1124,7 @@ describe('YourWalletAdapter', () => {
 packages/adapters/
 ├── crossmark/                # Crossmark extension adapter
 ├── gemwallet/                # GemWallet extension adapter
+├── ondex/                    # Ondex extension and WalletConnect mobile adapter
 ├── ghostsig/                 # GHOSTSIG passkey popup adapter
 ├── ledger/                   # Ledger hardware adapter
 ├── metamask-snap/            # MetaMask Snap adapter

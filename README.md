@@ -9,7 +9,7 @@
 ## ✨ Features
 
 - **Framework Agnostic** - Works with Vanilla JS, React, Vue, and any other framework
-- **Multiple Wallets** - Support for Xaman, Crossmark, GemWallet, WalletConnect, Ledger, Xyra, GHOSTSIG, Otsu, and MetaMask Snap
+- **Multiple Wallets** - Support for Xaman, Crossmark, GemWallet, WalletConnect, Ledger, Xyra, GHOSTSIG, Ondex, Otsu, and MetaMask Snap
 - **Social Login** - Optional email, phone, OAuth, and passkey sign-in with user-owned XRPL embedded wallets through `@xrpl-commons/xrpl-connect-privy`
 - **Modular Architecture** - Install only what you need
 - **Type Safe** - Full TypeScript support with comprehensive type definitions
@@ -23,7 +23,7 @@ The `xrpl-connect` package includes everything you need:
 
 - **Core**: Wallet management, event system, and state persistence
 - **UI**: Beautiful pre-built web component with QR codes and wallet selection
-- **Adapters**: All nine XRPL wallet adapters (Xaman, Crossmark, GemWallet, WalletConnect, Ledger, Xyra, GHOSTSIG, Otsu, and MetaMask Snap)
+- **Adapters**: All ten XRPL wallet adapters (Xaman, Crossmark, GemWallet, WalletConnect, Ledger, Xyra, GHOSTSIG, Ondex, Otsu, and MetaMask Snap)
 
 ### Focused imports
 
@@ -37,7 +37,7 @@ import { XamanAdapter } from 'xrpl-connect/xaman';
 ```
 
 The available subpaths are `core`, `ui`, `register`, `xaman`, `crossmark`, `gemwallet`,
-`walletconnect`, `ledger`, `xyra`, `ghostsig`, `otsu`, and `metamask-snap`.
+`walletconnect`, `ledger`, `xyra`, `ghostsig`, `ondex`, `otsu`, and `metamask-snap`.
 `ui` registers the `<xrpl-wallet-connector>` element. Use `register` as an
 explicit side-effect-only registration import from framework bindings. The root
 entry point continues to register it as before.

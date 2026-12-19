@@ -6,6 +6,7 @@ import { WalletConnectAdapter } from '@xrpl-connect/adapter-walletconnect';
 import { LedgerAdapter } from '@xrpl-connect/adapter-ledger';
 import { XyraAdapter } from '@xrpl-connect/adapter-xyra';
 import { GhostsigAdapter } from '@xrpl-connect/adapter-ghostsig';
+import { OndexAdapter } from '@xrpl-connect/adapter-ondex';
 import { OtsuAdapter } from '@xrpl-connect/adapter-otsu';
 import { MetaMaskSnapAdapter } from '@xrpl-connect/adapter-metamask-snap';
 
@@ -18,6 +19,7 @@ export const Adapters = {
   Ledger: LedgerAdapter,
   Xyra: XyraAdapter,
   Ghostsig: GhostsigAdapter,
+  Ondex: OndexAdapter,
   Otsu: OtsuAdapter,
   MetaMaskSnap: MetaMaskSnapAdapter,
 } as const;
@@ -111,6 +113,14 @@ export const ADAPTER_DESCRIPTORS = [
     id: 'ghostsig',
     name: 'GHOSTSIG',
     Adapter: Adapters.Ghostsig,
+    availability: 'browser',
+    configuration: { requiredOptions: [], supportsDeferredConnection: false },
+  },
+  {
+    exportKey: 'Ondex',
+    id: 'ondex',
+    name: 'Ondex',
+    Adapter: Adapters.Ondex,
     availability: 'browser',
     configuration: { requiredOptions: [], supportsDeferredConnection: false },
   },

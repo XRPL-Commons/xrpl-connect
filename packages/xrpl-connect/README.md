@@ -56,6 +56,7 @@ export * from '@xrpl-connect/adapter-walletconnect';
 export * from '@xrpl-connect/adapter-ledger';
 export * from '@xrpl-connect/adapter-xyra';
 export * from '@xrpl-connect/adapter-ghostsig';
+export * from '@xrpl-connect/adapter-ondex';
 export * from '@xrpl-connect/adapter-otsu';
 export * from '@xrpl-connect/adapter-metamask-snap';
 export * from './adapters';
@@ -496,6 +497,7 @@ The meta-package depends on:
     "@xrpl-connect/adapter-ledger": "workspace:*",
     "@xrpl-connect/adapter-xyra": "workspace:*",
     "@xrpl-connect/adapter-ghostsig": "workspace:*",
+    "@xrpl-connect/adapter-ondex": "workspace:*",
     "@xrpl-connect/adapter-otsu": "workspace:*",
     "@xrpl-connect/adapter-metamask-snap": "workspace:*"
   }
@@ -720,7 +722,7 @@ const manager = new WalletManager({
 ```
 
 Available focused entry points are `core`, `ui`, `register`, `xaman`, `crossmark`,
-`gemwallet`, `walletconnect`, `ledger`, `xyra`, `ghostsig`, `otsu`, and
+`gemwallet`, `walletconnect`, `ledger`, `xyra`, `ghostsig`, `ondex`, `otsu`, and
 `metamask-snap`. The `ui` entry registers the `<xrpl-wallet-connector>` custom
 element. Use `register` as a side-effect-only custom-element registration import
 from framework bindings. The root entry remains backwards compatible and

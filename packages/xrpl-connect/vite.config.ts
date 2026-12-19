@@ -18,6 +18,7 @@ const adapterAliases = {
   '@xrpl-connect/adapter-ledger': resolve(__dirname, '../adapters/ledger/src/index.ts'),
   '@xrpl-connect/adapter-xyra': resolve(__dirname, '../adapters/xyra/src/index.ts'),
   '@xrpl-connect/adapter-ghostsig': resolve(__dirname, '../adapters/ghostsig/src/index.ts'),
+  '@xrpl-connect/adapter-ondex': resolve(__dirname, '../adapters/ondex/src/index.ts'),
   '@xrpl-connect/adapter-otsu': resolve(__dirname, '../adapters/otsu/src/index.ts'),
   '@xrpl-connect/adapter-metamask-snap': resolve(
     __dirname,
@@ -36,6 +37,7 @@ const subpathEntries = {
   ledger: resolve(__dirname, 'src/ledger.ts'),
   xyra: resolve(__dirname, 'src/xyra.ts'),
   ghostsig: resolve(__dirname, 'src/ghostsig.ts'),
+  ondex: resolve(__dirname, 'src/ondex.ts'),
   otsu: resolve(__dirname, 'src/otsu.ts'),
   'metamask-snap': resolve(__dirname, 'src/metamask-snap.ts'),
 };
@@ -162,6 +164,7 @@ export default defineConfig({
         '@xrpl-connect/adapter-walletconnect',
         '@xrpl-connect/adapter-xyra',
         '@xrpl-connect/adapter-ghostsig',
+        '@xrpl-connect/adapter-ondex',
         '@xrpl-connect/adapter-otsu',
         '@xrpl-connect/adapter-ledger',
       ],
